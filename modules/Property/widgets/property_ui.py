@@ -125,6 +125,7 @@ class PropertyModule(TokenMixin, QWidget):
     def retheme(self):
         # Apply main module styling
         ThemeManager.apply_module_style(self, [QssPaths.PROPERTIES_UI, QssPaths.MODULE_CARD, QssPaths.BUTTONS])
+        self.tree_section.retheme()
 
     def _resolve_window_manager(self):
         try:

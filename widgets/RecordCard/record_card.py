@@ -79,6 +79,14 @@ class RecordCard(QFrame):
         self.apply_rules(WIDE)
         self.retheme()
 
+    @property
+    def item_id(self) -> str:
+        return str(self._item.get("id"))
+
+    @property
+    def module_key(self) -> str:
+        return self._module
+
     # ---- the widgets, once ---------------------------------------------------------
     def _build_widgets(self, item_id) -> None:
         item, module = self._item, self._module

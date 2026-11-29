@@ -1,5 +1,6 @@
 """The number above, the status below, at the header's start. Where the module can change statuses the
-status line is a button that opens the list of statuses."""
+status line is a button that opens the list of statuses. A record without a number (a task) has the
+status alone, over the whole block."""
 from __future__ import annotations
 
 from typing import Optional
@@ -30,12 +31,14 @@ class StatusBlock(QFrame):
         column = QVBoxLayout(self)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        number = str(DataDisplayExtractors.extract_item_number(item_data) or "-")
+        number = str(DataDisplayExtractors.extract_item_number(item_data) or "")
+        self.has_number = bool(number)
         self.number_label = QLabel(number, self)
         self.number_label.setObjectName("RecordNumber")
         self.number_label.setTextFormat(Qt.TextFormat.PlainText)
         self.number_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         column.addWidget(self.number_label, 1)
+        self.number_label.setVisible(self.has_number)
 
         self.editable = self._changes.can_edit_status()
         if self.editable:
@@ -52,7 +55,9 @@ class StatusBlock(QFrame):
             self.status_widget.setTextFormat(Qt.TextFormat.PlainText)
             self.status_widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status_widget.setObjectName("RecordStatus")
-        column.addWidget(self.status_widget)
+        column.addWidget(self.status_widget, 0 if self.has_number else 1)
+        if not self.has_number:
+            self.status_widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         self.status_name = "-"
         self._read_status(item_data)
 
@@ -92,14 +97,18 @@ class StatusBlock(QFrame):
         number_size, status_size = (10, 9) if self._narrow else (11, 11)
         corner = f"border-top-left-radius: {self._radius}px;"
         below = tones.ground.name()
-        status = (f"background: {below}; color: {tones.accent}; border: none; border-radius: 0px;"
+        # Alone, the status wears the number's colours.
+        fill, ink = (below, tones.accent) if self.has_number else (tones.number_fill, tones.number_ink)
+        status = (f"background: {fill}; color: {ink}; border: none; border-radius: 0px;"
+                  f"{'' if self.has_number else corner}"
                   f"padding: 1px {pad}px; font-size: {status_size}px; font-weight: 700;"
                   "min-width: 0px; min-height: 0px; margin: 0px;")
+        focus = tones.pale if self.has_number else tones.base
         self.setStyleSheet(
             f"QFrame#RecordStatusBlock {{ background: {below}; border: none; {corner} }}"
             f"QLabel#RecordNumber {{ background: {tones.number_fill}; color: {tones.number_ink}; border: none;"
             f"{corner} padding: 1px {pad}px; font-size: {number_size}px; font-weight: 700; }}"
             f"QLabel#RecordStatus {{ {status} }}"
             f"QPushButton#RecordStatus {{ {status} outline: none; }}"
-            f"QPushButton#RecordStatus:focus {{ background: {tones.pale}; border: none; }}"
+            f"QPushButton#RecordStatus:focus {{ background: {focus}; border: none; }}"
             f"QPushButton#RecordStatus:hover {{ background: {tones.base}; color: #ffffff; }}")

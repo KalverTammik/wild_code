@@ -170,6 +170,13 @@ class RecordCardTest(unittest.TestCase):
         self.assertTrue(card.date_block.label.isHidden())
         self.assertEqual(self.failures, [])
 
+    def test_a_record_without_a_number_has_the_status_over_the_whole_block(self) -> None:
+        card = self.card(record(number=None), module="works")
+        block = card.status_block
+        self.assertTrue(block.number_label.isHidden())
+        self.assertEqual(block.status_widget.height(), block.height())
+        self.assertIn(card.tones.number_fill, block.styleSheet())
+
     def test_a_record_without_an_id_is_refused(self) -> None:
         with self.assertRaises(ValueError):
             ModuleCardFactory.create_item_card({"name": "x"}, module_name="project")

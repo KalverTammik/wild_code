@@ -1,6 +1,6 @@
 # Listivaate kirjekaart
 
-Kõik moodulite listivaated näitavad sama kaarti: `ModuleCardFactory.create_item_card`
+Kõik moodulite listivaated ja Kinnistu mooduli seoste puu näitavad sama kaarti: `ModuleCardFactory.create_item_card`
 teeb `widgets/RecordCard/record_card.py` kaardi. Kujunduse valis kasutaja 29.11.2026.
 
 ## Ülesehitus

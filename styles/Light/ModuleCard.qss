@@ -16,36 +16,16 @@ QFrame#ModuleInfoCard:hover {
 QFrame#CardContent {background: transparent; }
 
 
-/* Property/Module connection rows */
-QFrame#ModuleConnectionRow {
-    background: #f7fafc;
-    border: 1px solid rgba(10, 40, 60, 0.08);
-    border-radius: 8px;
-    padding: 6px 8px;
+/* The property module's connections: a module's records under one heading */
+QFrame#PropertyGroupCard {
+    background: transparent;
+    border: none;
 }
-
-QLabel#ModuleRowNumber {
-    color: #0b3d91;
-    font-weight: 600;
-}
-
-QLabel#ModuleRowTitle {
-    color: #111416;
-    font-weight: 600;
-}
-
-QLabel#ModuleRowPill {
-    padding: 2px 6px;
+QFrame#PropertyModuleSection {
+    background: #f6f8fa;
+    border: 1px solid rgba(10, 40, 60, 0.10);
     border-radius: 10px;
-    background-color: rgba(0,120,212,0.15);
-    color: #0b3d91;
-    font-weight: 600;
 }
-
-QLabel#ModuleRowMeta {
-    color: #4a5568;
-}
-
 QLabel#PriorityLabel {
     background-color: transparent;
     border: none;
@@ -77,38 +57,9 @@ QFrame#MainStatusGlow {
 
 
 
-QLabel#ProjectNameLabel {
-    color: #111416;
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 0.1px;
-}
-
-QLabel#ProjectClientLabel,
-QLabel#ProjectResponsibleLabel,
-QLabel#ProjectParticipantsLabel {
-    color: #005a9e;
-    font-size: 11px;
-    font-weight: 500;
-    padding: 2px 0px 1px 0px;
-}
-
 QLabel#ProjectPrivateIcon {
     background: transparent;
     color: transparent;
-}
-
-QLabel#ProjectNumberBadge {
-    padding: 1px 4px;
-    border-radius: 2px;
-    font-size: 10px;
-    font-weight: 700;
-    color: #0b3d91;
-    background: rgba(0,120,212,0.15);
-    border: 1px solid rgba(0,120,212,0.50);
-    min-width: 24px;
-    text-align: center;
-    letter-spacing: 0.2px;
 }
 
 /* Qt6 reserves room for the menu arrow and pushes the "more" icon half out of the button. */

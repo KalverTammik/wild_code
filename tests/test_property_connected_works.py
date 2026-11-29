@@ -17,7 +17,8 @@ from qgis.PyQt.QtWidgets import QApplication, QLabel
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.modules.Property import query_coordinator
 from Kavitro_dev.modules.Property.property_service import PropertyDataService
-from Kavitro_dev.modules.Property.widgets.property_tree_widget import ModuleConnectionRow, PropertyConnectionCard
+from Kavitro_dev.modules.Property.widgets.property_tree_widget import PropertyConnectionCard, connection_payload
+from Kavitro_dev.widgets.RecordCard.record_card import RecordCard
 from Kavitro_dev.modules.Property.query_coordinator import (
     PropertiesConnectedElementsQueries,
     PropertyConnectionFormatter,
@@ -260,10 +261,10 @@ class PropertyTreeWorksSectionTest(unittest.TestCase):
         card = self.build_card({Module.WORKS.value: [task("1", WORK_TYPE), task("3", WORK_TYPE)]})
 
         self.assertIn("Tööd (2)", self.label_texts(card))
-        rows = card.findChildren(ModuleConnectionRow)
-        self.assertEqual([row.item_id for row in rows], ["1", "3"])
-        self.assertEqual({row.module_key for row in rows}, {Module.WORKS.value})
-        self.assertIn("Töö 1", self.label_texts(card))
+        records = card.findChildren(RecordCard)
+        self.assertEqual([record.item_id for record in records], ["1", "3"])
+        self.assertEqual({record.module_key for record in records}, {Module.WORKS.value})
+        self.assertEqual(records[0].name_lines.text, "Töö 1")
 
     def test_card_without_works_has_no_works_section(self) -> None:
         contract = {"id": "c1", "number": "L-1", "name": "Leping", "status": {"name": "Avatud"}}
@@ -271,7 +272,33 @@ class PropertyTreeWorksSectionTest(unittest.TestCase):
 
         texts = self.label_texts(card)
         self.assertFalse([text for text in texts if text.startswith(self.lang.translate_module_name(Module.WORKS.value))])
-        self.assertEqual([row.module_key for row in card.findChildren(ModuleConnectionRow)], [Module.CONTRACT.value])
+        self.assertEqual([record.module_key for record in card.findChildren(RecordCard)], [Module.CONTRACT.value])
+
+    def test_a_connected_record_is_named_and_coloured_as_the_card_reads_it(self) -> None:
+        coordination = {"id": "k1", "jobName": " Trassi kooskõlastus ", "currentStatus": {"name": "Ootel"}}
+        summary = PropertyConnectionFormatter()._extract_node_summary(coordination)
+
+        payload = connection_payload(summary)
+
+        self.assertEqual(payload["name"], "Trassi kooskõlastus")
+        self.assertEqual(payload["status"], {"id": "", "name": "Ootel", "color": "cccccc", "type": ""})
+        self.assertEqual(connection_payload({"id": "9", "raw": {}})["name"], "9")
+
+    def test_a_status_change_replaces_only_that_record_card(self) -> None:
+        card = self.build_card({Module.WORKS.value: [task("1", WORK_TYPE), task("3", WORK_TYPE)]})
+        first, second = card.findChildren(RecordCard)
+        changed = {**connection_payload({"raw": task("1", WORK_TYPE)}),
+                   "status": {"id": "s2", "name": "Valmis", "color": "00aa00", "type": "CLOSED"}}
+
+        first.status_block._changes._replace_current_card(changed)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+        records = card.findChildren(RecordCard)
+        self.assertEqual(sorted(record.item_id for record in records), ["1", "3"])
+        self.assertIn(second, records)
+        replaced = next(record for record in records if record.item_id == "1")
+        self.assertEqual(replaced.status_block.status_name, "Valmis")
+        self.assertEqual(len(card.findChildren(PropertyConnectionCard)), 0)
 
 
 if __name__ == "__main__":

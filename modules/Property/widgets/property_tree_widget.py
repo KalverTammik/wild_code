@@ -14,15 +14,11 @@ from qgis.PyQt.QtWidgets import (
     QScrollArea,
     QHBoxLayout,
     QToolButton,
-    QGridLayout,
-    QSizePolicy,
 )
 
 from ....constants.module_icons import ModuleIconPaths
-from ....ui.theme_manager import styleExtras, ThemeShadowColors
-from ....widgets.DataDisplayWidgets.DatesWidget import DatesWidget
-from ....widgets.DataDisplayWidgets.ModuleConnectionActions import ModuleConnectionActions
-from ....widgets.DataDisplayWidgets.MainStatusWidget import MainStatusWidget
+from ....ui.module_card_factory import ModuleCardFactory
+from ....widgets.RecordCard.record_card import RecordCard
 from ....module_manager import ModuleManager
 from ....languages.translation_keys import TranslationKeys
 from ....widgets.DelayHelpers.LoadingSpinner import GradientSpinner
@@ -90,16 +86,7 @@ class PropertyTreeWidget(QFrame):
         widgets: List[QWidget] = []
         for entry in entries:
             try:
-                card = PropertyConnectionCard(entry, self)
-                styleExtras.apply_chip_shadow(
-                    card,
-                    blur_radius=15,
-                    x_offset=1,
-                    y_offset=2,
-                    color=ThemeShadowColors.ACCENT,
-                    alpha_level="medium",
-                )
-                widgets.append(card)
+                widgets.append(PropertyConnectionCard(entry, self))
             except Exception as exc:
                 PythonFailLogger.log_exception(
                     exc,
@@ -108,6 +95,10 @@ class PropertyTreeWidget(QFrame):
                 )
 
         self._replace_cards(widgets)
+
+    def retheme(self) -> None:
+        for card in self.findChildren(RecordCard):
+            card.retheme()
 
     # --- Internal helpers -------------------------------------------------
 
@@ -146,21 +137,41 @@ class PropertyTreeWidget(QFrame):
                 self.cards_container.setUpdatesEnabled(True)
 
 
+def connection_payload(summary: Dict[str, Any]) -> Dict[str, Any]:
+    """A connected record as a record card reads it: the property queries name some fields otherwise."""
+    summary = summary or {}
+    raw = summary.get("raw")
+    payload = dict(raw) if isinstance(raw, dict) else {}
+    if not payload.get("id"):
+        payload["id"] = summary.get("id")
+
+    # Tasks have a title, coordinations a job name; a card without either shows the id.
+    name = payload.get("name") or payload.get("jobName") or summary.get("title") or payload.get("title")
+    payload["name"] = str(name or payload.get("id") or "-").strip()
+    if summary.get("number") and not payload.get("number"):
+        payload["number"] = summary.get("number")
+
+    status = payload.get("status")
+    if not isinstance(status, dict):
+        status = payload.get("currentStatus") if isinstance(payload.get("currentStatus"), dict) else {}
+    payload["status"] = {
+        "id": str(status.get("id") or "").strip(),
+        "name": str(status.get("name") or summary.get("status") or "").strip(),
+        "color": str(status.get("color") or "cccccc").strip() or "cccccc",
+        "type": str(status.get("type") or "").strip(),
+    }
+    if not payload.get("updatedAt"):
+        payload["updatedAt"] = summary.get("updatedAt") or payload.get("modifiedAt") or payload.get("createdAt")
+    return payload
+
+
 class MessageCard(QFrame):
     """Simple card that shows contextual messages inside the scroll area."""
 
     def __init__(self, message: str, is_loading: bool = False, parent: Optional[QWidget] = None):
         super().__init__(parent)
-        self.setObjectName("ModuleInfoCard")
+        self.setObjectName("PropertyModuleSection")
         self.setFrameStyle(QFrame.Shape.NoFrame)
-        styleExtras.apply_chip_shadow(
-            self,
-            blur_radius=15,
-            x_offset=1,
-            y_offset=2,
-            color=ThemeShadowColors.ACCENT,
-            alpha_level="medium",
-        )
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -200,16 +211,8 @@ class PropertyConnectionCard(QFrame):
         super().__init__(parent)
         self.entry = entry or {}
         self.lang_manager = LanguageManager()
-        self.setObjectName("ModuleInfoCard")
+        self.setObjectName("PropertyGroupCard")
         self.setFrameStyle(QFrame.Shape.NoFrame)
-        styleExtras.apply_chip_shadow(
-            self,
-            blur_radius=15,
-            x_offset=1,
-            y_offset=2,
-            color=ThemeShadowColors.ACCENT,
-            alpha_level="medium",
-        )
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -269,16 +272,8 @@ class ModuleConnectionSection(QFrame):
         parent: Optional[QWidget] = None,
     ):
         super().__init__(parent)
-        self.setObjectName("ModuleInfoCard")
+        self.setObjectName("PropertyModuleSection")
         self.setFrameStyle(QFrame.Shape.NoFrame)
-        styleExtras.apply_chip_shadow(
-            self,
-            blur_radius=15,
-            x_offset=1,
-            y_offset=2,
-            color=ThemeShadowColors.ACCENT,
-            alpha_level="medium",
-        )
 
         translator = LanguageManager()
         self._translator = translator
@@ -294,8 +289,8 @@ class ModuleConnectionSection(QFrame):
         content_frame = QFrame(self)
         content_frame.setObjectName("CardContent")
         root = QVBoxLayout(content_frame)
-        root.setContentsMargins(4, 4, 4, 4)
-        root.setSpacing(4)
+        root.setContentsMargins(8, 4, 8, 8)
+        root.setSpacing(6)
 
         header_row = QHBoxLayout()
         header_row.setContentsMargins(0, 0, 0, 0)
@@ -333,7 +328,7 @@ class ModuleConnectionSection(QFrame):
         self.body = QWidget(self)
         self._body_layout = QVBoxLayout(self.body)
         self._body_layout.setContentsMargins(0, 0, 0, 0)
-        self._body_layout.setSpacing(4)
+        self._body_layout.setSpacing(8)  # room for the glow around each record card
         self._body_built = False
 
         root.addWidget(self.body)
@@ -360,11 +355,8 @@ class ModuleConnectionSection(QFrame):
 
         for summary in self._items:
             try:
-                row = ModuleConnectionRow(
-                    summary,
-                    self._module_key,
-                )
-                self._body_layout.addWidget(row)
+                self._body_layout.addWidget(ModuleCardFactory.create_item_card(
+                    connection_payload(summary), module_name=self._module_key))
             except Exception as exc:
                 PythonFailLogger.log_exception(
                     exc,
@@ -382,181 +374,3 @@ class ModuleConnectionSection(QFrame):
         pix = QPixmap(icon_path).scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         cls._pixmap_cache[key] = pix
         return pix
-
-
-class ModuleConnectionRow(QFrame):
-    """Single row describing one connected item inside a module."""
-
-    def __init__(
-        self,
-        summary: Dict[str, Any],
-        module_key: str,
-        parent: Optional[QWidget] = None,
-    ):
-        super().__init__(parent)
-        self.summary = summary or {}
-        self.module_key = module_key
-        self.lang_manager = LanguageManager()
-        self.item_id = self.summary.get("id")
-        self.raw = self.summary.get("raw", {})
-        self.setObjectName("ModuleConnectionRow")
-        self.setFrameStyle(QFrame.Shape.NoFrame)
-
-        grid = QGridLayout(self)
-        grid.setContentsMargins(0, 4, 0, 4)
-        grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(4)
-        grid.setColumnStretch(0, 1)
-
-        title_container = QWidget(self)
-        title_layout = QVBoxLayout(title_container)
-        title_layout.setContentsMargins(0, 0, 0, 0)
-        title_layout.setSpacing(3)
-
-        title_row = QHBoxLayout()
-        title_row.setContentsMargins(0, 0, 0, 0)
-        title_row.setSpacing(6)
-
-        number_text = self._safe_text(
-            self.summary.get("number"),
-            self.raw.get("number"),
-            fallback="",
-        )
-        if number_text:
-            number_badge = QLabel(number_text)
-            number_badge.setObjectName("ProjectNumberBadge")
-            number_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            number_badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
-            badge_width = max(24, number_badge.fontMetrics().horizontalAdvance(number_badge.text()) + 18)
-            number_badge.setFixedWidth(badge_width)
-            title_row.addWidget(number_badge, 0, Qt.AlignmentFlag.AlignVCenter)
-
-        title_text = self._safe_text(
-            self.summary.get("title"),
-            self.raw.get("name"),
-            self.raw.get("jobName"),
-            fallback=str(self.item_id or "-"),
-        )
-        title_label = QLabel(title_text)
-        title_label.setObjectName("ProjectNameLabel")
-        title_label.setWordWrap(True)
-        title_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        title_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        title_row.addWidget(title_label, 1, Qt.AlignmentFlag.AlignVCenter)
-        title_layout.addLayout(title_row)
-
-        meta_texts = [
-            self._safe_text(self.summary.get("type"), self._extract_type_name(), fallback=""),
-            self._extract_client_text(),
-        ]
-        meta_texts = [text for text in meta_texts if text]
-        if meta_texts:
-            meta_label = QLabel("  •  ".join(meta_texts))
-            meta_label.setObjectName("ProjectClientLabel")
-            meta_label.setWordWrap(True)
-            meta_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            title_layout.addWidget(meta_label)
-
-        grid.addWidget(title_container, 0, 0, Qt.AlignmentFlag.AlignVCenter)
-
-        widget_payload = self._build_widget_payload()
-        dates_widget = DatesWidget(
-            widget_payload,
-            parent=self,
-        )
-        grid.addWidget(dates_widget, 0, 1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
-
-        status_widget = MainStatusWidget(
-            widget_payload,
-            module_name=self.module_key,
-            parent=self,
-        )
-
-        file_path = self._extract_file_path()
-        actions_payload = dict(self.raw or {})
-        actions_payload["id"] = self.item_id
-        if file_path:
-            actions_payload["filesPath"] = file_path
-        if "properties" not in actions_payload:
-            actions_payload["properties"] = self.raw.get("properties")
-        actions_widget = ModuleConnectionActions(
-            self.module_key,
-            self.item_id,
-            actions_payload,
-            parent=self,
-        )
-        grid.addWidget(actions_widget, 0, 2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
-        grid.addWidget(status_widget, 0, 3, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
-        grid.setColumnStretch(1, 0)
-        grid.setColumnStretch(2, 0)
-        grid.setColumnStretch(3, 0)
-        grid.setColumnMinimumWidth(2, actions_widget.sizeHint().width())
-
-
-    def _extract_file_path(self) -> Optional[str]:
-        candidates = (
-            self.raw.get("filesPath"),
-            self.raw.get("files_path"),
-            self.raw.get("files"),
-        )
-        for candidate in candidates:
-            if candidate:
-                return candidate
-        return None
-
-    @staticmethod
-    def _safe_text(*values, fallback: str = "") -> str:
-        for value in values:
-            text = str(value or "").strip()
-            if text:
-                return text
-        return fallback
-
-    def _extract_type_name(self) -> str:
-        type_payload = self.raw.get("type") or {}
-        if isinstance(type_payload, dict):
-            return str(type_payload.get("name") or type_payload.get("displayName") or "").strip()
-        return str(type_payload or "").strip()
-
-    def _extract_client_text(self) -> str:
-        client = self.raw.get("client") or {}
-        if isinstance(client, dict):
-            return str(client.get("displayName") or client.get("name") or "").strip()
-        return ""
-
-    def _build_widget_payload(self) -> Dict[str, Any]:
-        payload = dict(self.raw) if isinstance(self.raw, dict) else {}
-
-        if not payload.get("id") and self.item_id is not None:
-            payload["id"] = self.item_id
-
-        status_payload = payload.get("status")
-        if not isinstance(status_payload, dict):
-            current_status_payload = payload.get("currentStatus")
-            if isinstance(current_status_payload, dict):
-                status_payload = {
-                    "id": str(current_status_payload.get("id") or "").strip(),
-                    "name": str(current_status_payload.get("name") or self.summary.get("status") or "").strip(),
-                    "color": str(current_status_payload.get("color") or "cccccc").strip() or "cccccc",
-                    "type": str(current_status_payload.get("type") or "").strip(),
-                }
-            else:
-                status_payload = {
-                    "id": "",
-                    "name": str(self.summary.get("status") or "").strip(),
-                    "color": "cccccc",
-                    "type": "",
-                }
-        else:
-            status_payload = {
-                "id": str(status_payload.get("id") or "").strip(),
-                "name": str(status_payload.get("name") or self.summary.get("status") or "").strip(),
-                "color": str(status_payload.get("color") or "cccccc").strip() or "cccccc",
-                "type": str(status_payload.get("type") or "").strip(),
-            }
-        payload["status"] = status_payload
-
-        if not payload.get("updatedAt"):
-            payload["updatedAt"] = self.summary.get("updatedAt") or payload.get("modifiedAt") or payload.get("createdAt")
-
-        return payload
