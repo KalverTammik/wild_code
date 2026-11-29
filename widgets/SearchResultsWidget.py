@@ -34,6 +34,7 @@ class SearchResultsWidget(QDialog):
 
         self.expanded_modules = set()
         self._search_field = None  # the field the popup was last shown under
+        self.anchor = None  # a widget to be as wide as and open under, instead of the field
 
         # Main layout
         root_layout = QVBoxLayout(self)
@@ -106,6 +107,11 @@ class SearchResultsWidget(QDialog):
             widget.style().unpolish(widget)
             widget.style().polish(widget)
             widget.update()
+        if enabled:
+            # The panel's field has its own cross, which also closes the list.
+            self.close_button.hide()
+            # On the see-through list the shadow would be cast by every letter and blur the text.
+            self.resultsList.setGraphicsEffect(None)
 
     def _setup_application_connections(self):
         """Safely setup QApplication event filter and focus connections."""
@@ -301,6 +307,8 @@ class SearchResultsWidget(QDialog):
         if event.type() == QEvent.Type.MouseButtonPress and self.isVisible():
             # Only hide if click is outside this widget
             position = global_pos(event)
+            if self._is_on_anchor(position):
+                return False  # a click on the panel that holds the field works as usual
             if not self.geometry().contains(position):
                 widget_at_pos = QApplication.widgetAt(position)
                 if widget_at_pos is None or not self.isAncestorOf(widget_at_pos):
@@ -310,6 +318,10 @@ class SearchResultsWidget(QDialog):
         if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut, QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             return False
         return False
+
+    def _is_on_anchor(self, position) -> bool:
+        anchor = self.anchor
+        return anchor is not None and anchor.isVisible() and anchor.rect().contains(anchor.mapFromGlobal(position))
 
     def _on_application_focus_changed(self, old, new):
         """Handle application focus changes to close dialog when switching away from QGIS."""
@@ -371,6 +383,12 @@ class SearchResultsWidget(QDialog):
 
     def set_size(self, search_field):
         self._search_field = search_field
+        if self.anchor is not None:
+            margins = self.layout().contentsMargins()
+            self.setFixedWidth(self.anchor.width() + margins.left() + margins.right())
+            under = self.anchor.mapToGlobal(self.anchor.rect().bottomLeft())
+            self.move(under - QPoint(margins.left(), margins.top() - 5))
+            return
         width = int(search_field.width() * 1.5)
         self.setFixedWidth(width)
         pos = search_field.mapToGlobal(search_field.rect().bottomLeft())

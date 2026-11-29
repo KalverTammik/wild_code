@@ -34,11 +34,9 @@ from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import QSizePolicy
 
 from .ui.search_result_router import SearchUIController
-from .ui.map_canvas_glass_action_bar import MapCanvasGlassActionBar
-from .ui.map_canvas_search_bar import MapCanvasSearchBar
+from .ui.map_canvas_panel import MapCanvasPanel
 from .modules.Settings.settings_ui_controller import SettingsUIController
 from .constants.file_paths import ConfigPaths
-from .utils.settings_service import SettingsService
 
 
 
@@ -178,28 +176,20 @@ class PluginDialog(QDialog):
         )
         self.current_theme = new_theme
         self.retheme_engine.retheme_all()
+        MapCanvasPanel.retheme_active()
 
     def mouseMoveEvent(self, event: QMouseEvent):
         super().mouseMoveEvent(event)
 
     def logout(self):
-        MapCanvasGlassActionBar.close_active()
-        MapCanvasSearchBar.close_active()
+        MapCanvasPanel.close_active()
         SessionUIController.logout(self)
 
     def _sync_map_canvas_overlays(self):
         if not SessionManager.is_session_valid():
-            MapCanvasGlassActionBar.close_active()
-            MapCanvasSearchBar.close_active()
+            MapCanvasPanel.close_active()
             return
-        if SettingsService().map_canvas_glass_action_bar_enabled():
-            QTimer.singleShot(0, MapCanvasGlassActionBar.show_for_session)
-        else:
-            MapCanvasGlassActionBar.close_active()
-        if SettingsService().map_canvas_search_bar_enabled():
-            QTimer.singleShot(0, MapCanvasSearchBar.show_for_session)
-        else:
-            MapCanvasSearchBar.close_active()
+        QTimer.singleShot(0, MapCanvasPanel.sync_with_settings)
 
     def _refresh_session_dependent_ui(self):
         if not SessionManager.is_session_valid():
@@ -221,8 +211,7 @@ class PluginDialog(QDialog):
 
     def closeEvent(self, event):
         if self._force_close:
-            MapCanvasGlassActionBar.close_active()
-            MapCanvasSearchBar.close_active()
+            MapCanvasPanel.close_active()
             try:
                 self.moduleManager.shutdownModules()
             except Exception as e:

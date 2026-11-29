@@ -68,38 +68,37 @@ QListWidget#searchResultsList QScrollBar::sub-page:vertical {
 }
 
 QFrame#SearchResultsGlassFrame[mapCanvasGlass="true"] {
-    background: rgba(248, 252, 255, 206);
-    border: 1px solid rgba(30, 126, 180, 132);
-    border-radius: 8px;
+    background: rgba(255, 255, 255, 240);
+    border: 1px solid rgba(15, 45, 70, 38);
+    border-radius: 10px;
 }
 
 QPushButton#searchResultsCloseButton[mapCanvasGlass="true"] {
-    background: rgba(255, 255, 255, 168);
-    border: 1px solid rgba(22, 111, 151, 110);
-    color: #12394a;
+    background: transparent;
+    border: none;
+    color: #1c3446;
 }
 
 QPushButton#searchResultsCloseButton[mapCanvasGlass="true"]:hover {
-    background: rgba(255, 255, 255, 228);
-    border-color: rgba(22, 111, 151, 180);
+    background: rgba(18, 57, 74, 24);
 }
 
 QListWidget#searchResultsList[mapCanvasGlass="true"] {
-    background: rgba(255, 255, 255, 176);
-    border: 1px solid rgba(22, 111, 151, 72);
-    border-radius: 7px;
+    background: transparent;
+    border: none;
+    padding: 0px;
 }
 
 QListWidget#searchResultsList[mapCanvasGlass="true"]::item {
-    color: #12394a;
+    color: #1c3446;
 }
 
 QListWidget#searchResultsList[mapCanvasGlass="true"]::item:hover {
-    background: rgba(203, 235, 247, 150);
+    background: rgba(18, 57, 74, 24);
 }
 
 QListWidget#searchResultsList[mapCanvasGlass="true"]::item:selected {
-    background: rgba(22, 111, 151, 184);
+    background: #1e72b8;
     color: #ffffff;
 }
 

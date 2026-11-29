@@ -1,6 +1,6 @@
 # Üldnuppude ja navigeerimise detailaudit
 
-See juhend kirjeldab Visuaali üldnuppude tegelikku käitumist praeguse koodibaasi järgi. Kaetud on plugina avamine, sisselogimine, põhiakna päis ja külgriba, üldotsing ning QGIS-i kaardile kuvatavad otsingu- ja sisestuspaanid.
+See juhend kirjeldab Visuaali üldnuppude tegelikku käitumist praeguse koodibaasi järgi. Kaetud on plugina avamine, sisselogimine, põhiakna päis ja külgriba, üldotsing ning QGIS-i kaardile kuvatav kaardipaneel.
 
 ## Nuppude paiknemine
 
@@ -11,8 +11,7 @@ See juhend kirjeldab Visuaali üldnuppude tegelikku käitumist praeguse koodibaa
 | Abi, teema ja väljalogimine | Visuaali põhiakna päis |
 | Avaleht, sisumoodulid ja seadistused | Põhiakna vasak külgriba |
 | Otsingutulemuste sulgemine ja avamine | Päise või QGIS-i kaardi otsingutulemuste hüpik |
-| Otsingu käivitamise ikoon | QGIS-i kaardi **Otsingupaan** |
-| Töö loomine, objekti tuvastamine ja GIS-tööde kontroll | QGIS-i kaardi **Sisestuspaan** |
+| Otsing, töö loomine, objekti tuvastamine ja GIS-tööde kontroll | QGIS-i **kaardipaneel** |
 
 ## Visuaali avamine QGIS-ist
 
@@ -112,7 +111,7 @@ Valik säilib Visuaali järgmisel avamisel. Nupp ei muuda QGIS-i enda üldteemat
 
 Väljalogimisnupp ei küsi kinnitust. Klõps:
 
-1. sulgeb QGIS-i kaardi **Otsingupaani** ja **Sisestuspaani**;
+1. sulgeb QGIS-i **kaardipaneeli**;
 2. eemaldab aktiivse juurdepääsutõendi ja kasutajasessiooni QGIS-i seadetest;
 3. märgib sessiooni uut sisselogimist vajavaks;
 4. sulgeb ja eemaldab Visuaali põhiakna.
@@ -154,17 +153,16 @@ Laiuse muutus animeeritakse. Kompaktne olek säilib sama põhiakna kasutamise aj
 Sama otsinguloogikat kasutatakse:
 
 - Visuaali põhiakna päise otsinguväljal;
-- QGIS-i kaardi **Otsingupaanil**, kui see on kasutaja seadetes sisse lülitatud.
+- QGIS-i **kaardipaneelil**, kui **Otsingupaan** on kasutaja seadetes sisse lülitatud.
 
 ### Otsingu käivitamine
 
 - Alla kolme märgi korral otsingut ei saadeta ja avatud tulemused peidetakse.
 - Vähemalt kolme märgi sisestamisel käivitub otsing umbes 0,5 sekundit pärast viimast muudatust.
 - Klahv `Enter` käivitab otsingu kohe.
-- QGIS-i **Otsingupaani** parempoolne ikoon käivitab sama päringu kohe.
 - Iga uus otsing muudab varasema poolelioleva vastuse aegunuks, et vana tulemus ei kirjutaks uuemat üle.
 
-Päise otsingul eraldi nuppu ei ole. QGIS-i kaardi otsingunupp kasutab praeguses teostuses abiikooni ja sellel pole eraldi kohtspikrit, kuigi nupu toiming on otsingu käivitamine. Mõlema otsinguvälja eestikeelne kohtspikker ütleb praegu ekslikult „Funktsioon veel ei tööta”, kuid otsinguloogika on koodis ühendatud ja kasutatav.
+Kummalgi otsinguväljal eraldi otsingunuppu ei ole.
 
 Otsing küsib teenuselt iga andmerühma kohta kuni viis vastet. Tulemused rühmitatakse andmetüübi järgi ja rühma pealkirjal näidatakse teenuse tagastatud koguarvu.
 
@@ -205,20 +203,25 @@ Otsingupäring küsib andmerühma kohta maksimaalselt viis vastet, kuid **Show N
 
 > ✔ **Tehtud (28.11.2026):** otsing küsib kuni 10 vastet, näha on 5 ja **Näita veel** avab ülejäänud uue päringuta.
 
-## QGIS-i kaardi Otsingupaan
+## QGIS-i kaardipaneel
 
-**Otsingupaan** kuvatakse QGIS-i kaardi paremas ülanurgas pärast Visuaali avamist ainult siis, kui:
+**Kaardipaneel** kuvatakse QGIS-i kaardi paremas ülanurgas pärast Visuaali avamist, kui kasutajal on aktiivne sessioon. Ühel real on otsinguväli ja kolm ikoonnuppu; nuppude nimed kuvatakse kohtspikrina. Seadistused **Seadistused → Kasutaja → Tööriistad** määravad paneeli osad:
 
-- kasutajal on aktiivne Visuaali sessioon;
-- valik **Seadistused → Kasutaja → Tööriistad → Otsingupaan** on sisse lülitatud.
+- **Otsingupaan** lisab otsinguvälja;
+- **Sisestuspaan** lisab kolm tegevusnuppu.
 
-Vaikimisi on paan lubatud. Seadistuse kinnitamisel ilmub või kaob see kohe; väljalogimisel paan suletakse. Paan liigub QGIS-i kaardi suuruse muutmisel uuesti paremasse ülanurka.
+Mõlemad on vaikimisi lubatud; kui mõlemad on välja lülitatud, paneeli ei kuvata. Seadistuse kinnitamisel muutub paneel kohe, väljalogimisel see suletakse. Paneel liigub QGIS-i kaardi suuruse muutmisel uuesti paremasse ülanurka ja järgib plugina heledat või tumedat teemat.
 
-Otsinguväli ja tulemused töötavad samade reeglitega nagu põhiakna päise otsing. Tulemuse valimine avab või toob ette Visuaali põhiakna ning käivitab sama mooduliavamise voo.
+### Paneeli kokkupanek
 
-## QGIS-i kaardi Sisestuspaan
+Nool paneeli paremas servas paneb paneeli üheks **Kavitro** nupuks kokku; klõps sellel avab paneeli uuesti. Valik jääb meelde ka järgmiseks korraks.
 
-Kolme ikooniga **Sisestuspaan** kuvatakse pärast Visuaali avamist otsingupaani all, kui kasutaja seadetes on **Sisestuspaan** sisse lülitatud ja Visuaali sessioon kehtib. Vaikimisi on paan lubatud. Kõik kolm nuppu on ikoonnupud ning nende nimed kuvatakse kohtspikrina.
+### Otsinguväli
+
+Otsinguväli ja tulemused töötavad samade reeglitega nagu põhiakna päise otsing. Tulemused avanevad paneeli all. Tulemuse valimine avab või toob ette Visuaali põhiakna ning käivitab sama mooduliavamise voo.
+
+- `Ctrl+Shift+K` viib kursori otsinguväljale ja avab vajaduse korral kokkupandud paneeli.
+- **×** väljal või klahv `Esc` tühjendab otsingu ja sulgeb tulemused; kaardipaneeli tulemuste hüpikul eraldi sulgemisnuppu pole.
 
 ### Lisa uus töö
 
@@ -249,6 +252,7 @@ Nupp käivitab aktiivse mooduli põhikihil objekti tuvastamise. Toetatud on:
 
 Käivitamisel tehakse mooduli põhikiht nähtavaks ja aktiivseks ning selle senine objektivalik tühjendatakse. Visuaali aken minimeeritakse ja kaardikursor muutub tuvastamiskursoriks.
 
+- Paneeli nupp püsib allavajutatuna, kuni tööriist on aktiivne; uus klõps nupul katkestab selle.
 - Vasakklõps otsib klikitud kohast objekti.
 - Punktikihil kasutatakse väikest klõpsutolerantsi; joon- või polügoonkihil peab geomeetria klikitud punkti sisaldama või sellega lõikuma.
 - Edu korral valitakse objekt kihil, avatakse vastav Visuaali moodul ja kirje ning taastatakse aken.
@@ -258,6 +262,8 @@ Käivitamisel tehakse mooduli põhikiht nähtavaks ja aktiivseks ning selle seni
 Lepingud, kooskõlastused, avaleht ja seadistused ei toeta seda toimingut. Kinnistukihi välja `tunnus` väärtus peab olema teenuses avatav kirje ID, mitte tingimata ainult katastritunnus.
 
 ### Kontrolli sidumata GIS töid
+
+Nupul olev number näitab, mitu sidumata objekti tööde kihil on; see loetakse taustal kihi või projekti muutumisel ja puudub, kui objekte pole või kihti ei saa lugeda.
 
 Nupp avab mooduli **Tööd** ja kontrollib seadistatud tööde põhikihi objekte. Sidumata GIS-tööks loetakse geomeetriaga punkt, mille väljad `ext_job_id` ja `ext_system` on mõlemad tühjad.
 
@@ -285,7 +291,7 @@ Loomisvormi kinnitamine loob esmalt Kavitro töö ning kirjutab seejärel selle 
 | Otsingu käivitamine | Ei | Muuda tekst alla kolme märgi; tulemuste sulgemine peidab hüpiku, kuid ei katkesta pooleliolevat päringut |
 | Otsingutulemus | Avab ühe kirje vaate; kirjet ei muuda | Taasta mooduli tavaloend filtritega |
 | **Lisa uus töö** | Võib luua Kavitro töö, kihiobjekti ja kinnistuseose | Enne vormi kinnitamist paremklõps, `Esc` või vormi tühistamine |
-| **Mis see on** | Muudab aktiivset kihti ja objektivalikut; kirjet ei muuda | Paremklõps või `Esc` |
+| **Mis see on** | Muudab aktiivset kihti ja objektivalikut; kirjet ei muuda | Paremklõps, `Esc` või sama nupp |
 | **Kontrolli sidumata GIS töid** | Kontroll ise ei muuda; loomise kinnitamine muudab Kavitrot ja QGIS-i kihti | Nimekirjas **Tühista**; loomise vormil tühista |
 
 ## Kui nupp ei tööta ootuspäraselt
@@ -296,7 +302,7 @@ Loomisvormi kinnitamine loob esmalt Kavitro töö ning kirjutab seejärel selle 
 - Kui otsing ei käivitu, sisesta vähemalt kolm märki ja kontrolli sessiooni ning internetiühendust.
 - Kui **Näita veel** ei lisa tulemusi, täpsusta otsinguteksti; praegune päring tagastab kuni viis vastet rühma kohta.
 - Kui **Mis see on** ei käivitu, kontrolli aktiivset moodulit, põhikihti ja sobivat ID-välja.
-- Kui kaardipaanid puuduvad, kontrolli kasutaja seadete valikuid **Otsingupaan** ja **Sisestuspaan**, kinnita muudatused ning veendu, et sessioon kehtib.
+- Kui kaardipaneel või selle osa puudub, kontrolli kasutaja seadete valikuid **Otsingupaan** ja **Sisestuspaan**, kinnita muudatused ning veendu, et sessioon kehtib.
 - Kui töö loomine ebaõnnestub pärast kinnitamist, kontrolli enne kordamist, kas Kavitro töö või QGIS-i kihiobjekt loodi osaliselt.
 
 ## Seotud juhendid

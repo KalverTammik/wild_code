@@ -14,7 +14,7 @@ from ..api_error_handling import user_message
 class UnifiedSearchController(QObject):
     """Executes unified search requests and guards against stale responses.
 
-    The parent (HeaderWidget or MapCanvasSearchBar) owns the lifecycle token through
+    The parent (HeaderWidget or MapCanvasPanel) owns the lifecycle token through
     ``_active_token`` and ``is_token_active()``.
     """
 

@@ -61,6 +61,7 @@ EXPECTED_CALL_SITES = {
     "modules/works/works_layer_service.py": (0, 1),
     "modules/works/works_reposition_controller.py": (1, 0),
     "modules/works/works_sync_service.py": (0, 2),
+    "ui/map_pending_works_counter.py": (0, 1),
     "modules/Property/FlowControllers/property_shp_import_flow.py": (0, 1),
     "modules/Property/dialogs/add_property/add_run_mixin.py": (0, 1),
     "modules/Property/dialogs/add_property/attention_checks_mixin.py": (1, 0),

@@ -1,0 +1,77 @@
+/* ===== The panel on the map canvas (Dark) ===== */
+
+QFrame#MapCanvasPanelSurface {
+    background: rgba(32, 40, 48, 204);
+    border: 1px solid rgba(255, 255, 255, 34);
+    border-radius: 10px;
+}
+
+QToolButton#MapCanvasPanelButton {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 0px;
+    margin: 0px;
+    min-width: 31px;
+    max-width: 31px;
+    min-height: 31px;
+    max-height: 31px;
+}
+
+QToolButton#MapCanvasPanelButton[narrow="true"] {
+    min-width: 20px;
+    max-width: 20px;
+}
+
+QToolButton#MapCanvasPanelButton:hover {
+    background: rgba(255, 255, 255, 30);
+}
+
+QToolButton#MapCanvasPanelButton:checked {
+    background: #1e72b8;
+}
+
+QFrame#MapCanvasPanelField {
+    background: rgba(255, 255, 255, 18);
+    border: 1px solid transparent;
+    border-radius: 6px;
+}
+
+QFrame#MapCanvasPanelField[focused="true"] {
+    border: 1px solid #1e72b8;
+}
+
+QLineEdit#MapCanvasPanelEdit {
+    background: transparent;
+    border: none;
+    padding: 0px;
+    margin: 0px;
+    min-height: 0px;
+    color: #e6eef3;
+    font-size: 13px;
+    selection-background-color: #1e72b8;
+    selection-color: #ffffff;
+}
+
+QToolButton#MapCanvasPanelClear {
+    background: transparent;
+    border: none;
+    padding: 0px;
+    min-width: 22px;
+    max-width: 22px;
+    min-height: 22px;
+    max-height: 22px;
+}
+
+QFrame#MapCanvasPanelLine {
+    background: rgba(255, 255, 255, 40);
+    border: none;
+}
+
+QLabel#MapCanvasPanelBadge {
+    background: #d9480f;
+    border-radius: 7px;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: bold;
+}

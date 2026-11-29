@@ -20,7 +20,7 @@ from Kavitro_dev.Logs.python_fail_logger import PythonFailLogger
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import TranslationKeys
 from Kavitro_dev.ui.map_canvas_glass_overlay import MapCanvasGlassOverlayBase
-from Kavitro_dev.ui.map_canvas_search_bar import MapCanvasSearchBar
+from Kavitro_dev.ui.map_canvas_panel import MapCanvasPanel
 from Kavitro_dev.ui.messages_helper import ModernMessageDialog
 from Kavitro_dev.widgets.SearchResultsWidget import SearchResultsWidget
 
@@ -117,24 +117,12 @@ class OverlayOnReadyTest(OverlayCase):
         self.assertEqual(logged_events(log), ["map_overlay_reuse_failed"])
 
 
-class SearchBarFailureTest(OverlayCase):
-    overlay_cls = MapCanvasSearchBar
-
-    def test_a_failing_wire_keeps_the_search_bar(self) -> None:
-        MapCanvasSearchBar.show_for_session()
-        first = MapCanvasSearchBar._active_instance
-
-        broken_signal = Mock(connect=Mock(side_effect=TypeError("connect bug")))
-        with patch.object(MapCanvasSearchBar, "resultClicked", broken_signal), \
-                patch.object(PythonFailLogger, "log") as log:
-            MapCanvasSearchBar.show_for_session(result_handler=lambda *_: None)
-
-        self.assertIs(MapCanvasSearchBar._active_instance, first)
-        self.assertEqual(logged_events(log), ["map_overlay_on_ready_failed"])
+class SearchFailureTest(OverlayCase):
+    overlay_cls = MapCanvasPanel
 
     def test_a_failing_result_click_is_logged_and_shown_in_the_results_popup(self) -> None:
-        MapCanvasSearchBar.show_for_session()
-        bar = MapCanvasSearchBar._active_instance
+        MapCanvasPanel.show_for_session()
+        bar = MapCanvasPanel._active_instance
         results = bar.search_results_widget
         item = QListWidgetItem("Title")
         item.setData(Qt.ItemDataRole.UserRole, {"type": "result", "module": "PROPERTIES", "id": "1", "title": "Title"})
@@ -157,8 +145,8 @@ class SearchBarFailureTest(OverlayCase):
         )
 
     def test_focus_back_on_the_search_field_keeps_the_results_open(self) -> None:
-        MapCanvasSearchBar.show_for_session()
-        bar = MapCanvasSearchBar._active_instance
+        MapCanvasPanel.show_for_session()
+        bar = MapCanvasPanel._active_instance
         results = bar.search_results_widget
         results.show_status_message("otsin", bar.search_edit)
         other = QLineEdit()
@@ -171,7 +159,7 @@ class SearchBarFailureTest(OverlayCase):
         self.assertFalse(results.isVisible())
 
     def test_the_deferred_message_is_skipped_once_the_bar_is_gone(self) -> None:
-        class DeletedBar:
+        class DeletedPanel:
             _lang = LanguageManager()
             search_edit = None
 
@@ -179,7 +167,7 @@ class SearchBarFailureTest(OverlayCase):
             def search_results_widget(self):
                 raise RuntimeError("wrapped C/C++ object has been deleted")
 
-        MapCanvasSearchBar._show_result_open_failed(DeletedBar())
+        MapCanvasPanel._show_result_open_failed(DeletedPanel())
 
     def test_refocus_after_the_search_field_is_gone_does_not_raise(self) -> None:
         # Before the guard this aborted the whole test process (exception inside a Qt timer callback).

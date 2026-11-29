@@ -16,8 +16,7 @@ from ...constants.module_names import Module
 from ...languages.translation_keys import TranslationKeys
 from ...ui.theme_manager import styleExtras, ThemeShadowColors
 from ...ui.messages_helper import ModernMessageDialog
-from ...ui.map_canvas_glass_action_bar import MapCanvasGlassActionBar
-from ...ui.map_canvas_search_bar import MapCanvasSearchBar
+from ...ui.map_canvas_panel import MapCanvasPanel
 from ...utils.SessionManager import SessionManager
 from ...utils.api_error_handling import ApiErrorKind, parse_tagged_message
 from ...Logs.switch_logger import SwitchLogger
@@ -559,14 +558,8 @@ class SettingsModule(TokenMixin, QWidget):
         self._update_dirty_state()
 
     def _sync_map_overlay_from_settings(self) -> None:
-        if self.logic.get_original_map_overlay_enabled():
-            MapCanvasGlassActionBar.show_for_session()
-        else:
-            MapCanvasGlassActionBar.close_active()
-        if self.logic.get_original_map_search_enabled():
-            MapCanvasSearchBar.show_for_session()
-        else:
-            MapCanvasSearchBar.close_active()
+        MapCanvasPanel.sync(search=bool(self.logic.get_original_map_search_enabled()),
+                            actions_on=bool(self.logic.get_original_map_overlay_enabled()))
 
     def _update_dirty_state(self):
         # Combine user-card dirty with module cards dirty

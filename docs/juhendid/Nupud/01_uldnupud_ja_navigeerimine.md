@@ -18,7 +18,7 @@ Nuppude eeldused, andmemõju, katkestamine, veateed ja praeguse teostuse piirang
 |---|---|---|
 | **Abi** | Põhiakna päis, pealkirja kõrval | Avab aktiivse mooduli Kavitro abilehe või üldise abi avalehe. |
 | **Tume/Hele režiim** | Põhiakna päise parem pool | Vahetab plugina heleda ja tumeda kujunduse vahel. |
-| **Logi välja** | Põhiakna päise parem pool | Lõpetab Kavitro sessiooni, sulgeb kaardipaanid ja plugina akna. |
+| **Logi välja** | Põhiakna päise parem pool | Lõpetab Kavitro sessiooni, sulgeb kaardipaneeli ja plugina akna. |
 
 Põhiakna päise otsingul ei ole eraldi otsingunuppu: otsing käivitub teksti sisestamise järel või klahviga `Enter`.
 
@@ -35,7 +35,6 @@ Põhiakna päise otsingul ei ole eraldi otsingunuppu: otsing käivitub teksti si
 
 | Nupp või nupulaadne toiming | Asukoht | Lühikirjeldus |
 |---|---|---|
-| **Otsi** ikoon | QGIS-i kaardi Otsingupaani paremas servas | Käivitab sisestatud üldotsingu kohe. |
 | **× Sulge otsingutulemused** | Otsingutulemuste hüpikakna ülanurk | Peidab tulemuste loendi ilma otsinguteksti muutmata. |
 | **Andmerühma pealkiri** | Otsingutulemuste rühma algus | Proovib rühma tulemusi laiendada või ahendada ja käivitab otsingu uuesti. |
 | **Otsingutulemus** | Otsingutulemuste loend | Avab toetatud tulemuse vastavas moodulis; mittetoetatud andmerühma puhul kuvab teate. |
@@ -43,15 +42,17 @@ Põhiakna päise otsingul ei ole eraldi otsingunuppu: otsing käivitub teksti si
 
 Otsingutulemuse rida, andmerühma pealkiri ja **Show N more** on loendiread, mitte tehnilised nupuklassid, kuid käituvad kasutaja jaoks nupuna.
 
-## QGIS-i kaardi Sisestuspaan
+## QGIS-i kaardipaneel
 
 | Nupp | Asukoht | Lühikirjeldus |
 |---|---|---|
-| **Lisa uus töö** | QGIS-i kaardi paremas ülanurgas, Sisestuspaan | Avab tööde mooduli ja käivitab uue töö loomise kaardipunktist. |
-| **Mis see on** | QGIS-i kaardi Sisestuspaan | Lubab klõpsata aktiivse toetatud mooduli põhikihi objektil ja avada selle Kavitro kirje. |
-| **Kontrolli sidumata GIS töid** | QGIS-i kaardi Sisestuspaan | Avab tööde mooduli ning käivitab tööde kihil Kavitro kirjega sidumata objektide kontrolli. |
+| Otsinguväli, `Ctrl+Shift+K` | QGIS-i kaardi paremas ülanurgas | Üldotsing; **×** või `Esc` tühjendab välja. |
+| **Lisa uus töö** (mutrivõti) | Kaardipaneel | Avab tööde mooduli ja käivitab uue töö loomise kaardipunktist. |
+| **Mis see on** (osuti) | Kaardipaneel | Lubab klõpsata aktiivse toetatud mooduli põhikihi objektil ja avada selle Kavitro kirje; uus klõps nupul katkestab. |
+| **Kontrolli sidumata GIS töid** (katkine lüli) | Kaardipaneel | Number näitab sidumata objektide arvu; avab tööde mooduli ja käivitab nende kontrolli. |
+| **Pane paneel kokku** / **Ava Kavitro paneel** | Kaardipaneeli parem serv | Jätab kaardile ühe Kavitro nupu või avab paneeli uuesti. |
 
-Sisestus- ja Otsingupaani nähtavus määratakse kasutaja seadetes.
+Paneeli osad (**Otsingupaan**, **Sisestuspaan**) määratakse kasutaja seadetes.
 
 ## Seotud ühised nupud
 

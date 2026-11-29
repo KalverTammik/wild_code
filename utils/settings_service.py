@@ -12,6 +12,7 @@ from ..constants.settings_keys import (
     MAIN_PROPERTY_LAYER_ID,
     GEOSPATIAL_SETUP_MODE,
     MAP_CANVAS_GLASS_ACTION_BAR_ENABLED,
+    MAP_CANVAS_PANEL_COLLAPSED,
     MAP_CANVAS_SEARCH_BAR_ENABLED,
     MODULE_SETTING_MAIN_LAYER,
     MODULE_SETTING_ARCHIVE_LAYER,
@@ -140,6 +141,12 @@ class SettingsService:
         resolved = bool(value)
         self.set_setting(MAP_CANVAS_SEARCH_BAR_ENABLED, resolved)
         return resolved
+
+    def map_canvas_panel_collapsed(self, value=_UNSET) -> bool:
+        if value is _UNSET:
+            return str(self.get_setting(MAP_CANVAS_PANEL_COLLAPSED, False)).strip().lower() in ("1", "true")
+        self.set_setting(MAP_CANVAS_PANEL_COLLAPSED, bool(value))
+        return bool(value)
 
     def module_preferred_statuses(self, module_name: str, value=_UNSET, *, clear: bool = False):
         return self.module_setting(

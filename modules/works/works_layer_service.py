@@ -12,7 +12,7 @@ from functools import lru_cache
 import html
 import json
 import re
-from typing import Optional
+from typing import Callable, Optional
 
 from qgis.PyQt.QtCore import QMetaType
 from qgis.core import (
@@ -27,6 +27,7 @@ from qgis.core import (
     QgsProject,
     QgsRectangle,
     QgsVectorLayer,
+    QgsVectorLayerFeatureSource,
     QgsWkbTypes,
 )
 from qgis.utils import iface
@@ -533,23 +534,41 @@ class WorksLayerService(ModuleLayerServiceBase):
         return pending
 
     @classmethod
+    def pending_gis_counter(cls, layer: QgsVectorLayer) -> Callable[[], int]:
+        """A count of the pending features that may run off the GUI thread: it reads a snapshot of the
+        layer taken here, on the GUI thread."""
+        source = QgsVectorLayerFeatureSource(layer)
+        fields = layer.fields()
+        field_map = cls._field_map(layer)
+        wanted = [field_map[name] for name in (cls.FIELD_EXT_JOB_ID, cls.FIELD_EXT_SYSTEM) if name in field_map]
+        request = QgsFeatureRequest().setSubsetOfAttributes(wanted, fields)
+
+        def count() -> int:
+            return sum(1 for feature in source.getFeatures(request)
+                       if cls._is_pending_gis_feature(feature, field_map))
+
+        return count
+
+    @classmethod
+    def _is_pending_gis_feature(cls, feature, field_map: dict[str, str]) -> bool:
+        """Drawn on the map, with neither a task id nor an external system."""
+        if cls._feature_attr_text(feature, field_map, cls.FIELD_EXT_JOB_ID):
+            return False
+        if cls._feature_attr_text(feature, field_map, cls.FIELD_EXT_SYSTEM):
+            return False
+        try:
+            geometry = feature.geometry()
+            return geometry is not None and not geometry.isEmpty()
+        except (AttributeError, RuntimeError):  # not a usable feature
+            return False
+
+    @classmethod
     def pending_gis_payload_from_feature(cls, layer: Optional[QgsVectorLayer], feature) -> dict[str, object]:
         if not isinstance(layer, QgsVectorLayer) or not layer.isValid() or feature is None:
             return {}
 
         field_map = cls._field_map(layer)
-        task_id = cls._feature_attr_text(feature, field_map, cls.FIELD_EXT_JOB_ID)
-        ext_system = cls._feature_attr_text(feature, field_map, cls.FIELD_EXT_SYSTEM)
-        if task_id:
-            return {}
-        if ext_system:
-            return {}
-
-        try:
-            geometry = feature.geometry()
-            if geometry is None or geometry.isEmpty():
-                return {}
-        except (AttributeError, RuntimeError):  # not a usable feature
+        if not cls._is_pending_gis_feature(feature, field_map):
             return {}
 
         detailed = cls._feature_detailed_payload(feature, field_map)
@@ -579,7 +598,7 @@ class WorksLayerService(ModuleLayerServiceBase):
             "type_id": type_id,
             "status_id": status_id,
             "updated_at": updated_at,
-            "ext_system": ext_system,
+            "ext_system": "",
             "detailed": detailed,
         }
 

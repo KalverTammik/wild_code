@@ -32,7 +32,7 @@ from Kavitro_dev.utils.SessionManager import SessionManager
 from Kavitro_dev.utils.layers import layer_processing_service as lps_module
 from Kavitro_dev.utils.layers.layer_processing_service import LayerProcessingService
 from Kavitro_dev.ui.map_canvas_glass_overlay import MapCanvasGlassOverlayBase
-from Kavitro_dev.ui.map_canvas_search_bar import MapCanvasSearchBar
+from Kavitro_dev.ui.map_canvas_panel import MapCanvasPanel
 from Kavitro_dev.utils.property import ArchiveLayerHandler as archive_module
 from Kavitro_dev.widgets.property_table.PropertyTableManager import PropertyTableManager
 from Kavitro_dev.widgets.property_table.property_table_model import PropertyTableModel
@@ -191,7 +191,7 @@ class SearchBarLoggingTest(unittest.TestCase):
                     side_effect=RuntimeError("handler bug"),
                 ), \
                 patch.object(PythonFailLogger, "log") as log:
-            MapCanvasSearchBar._open_result_in_plugin(Mock(), "property", "1", "Title")
+            MapCanvasPanel._open_result_in_plugin(Mock(), "property", "1", "Title")
         self.assertEqual(logged_events(log), ["map_search_result_open_failed"])
         self.assertEqual(log.call_args.kwargs["module"], "map")
 

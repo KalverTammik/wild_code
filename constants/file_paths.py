@@ -103,6 +103,7 @@ class QssPaths:
     TOOLTIP = "tooltip.qss"
     LAYER_TREE_PICKER = "LayerTreePicker.qss"
     SEARCH_RESULTS_WIDGET = "SearchResultsWidget.qss"
+    MAP_CANVAS_PANEL = "MapCanvasPanel.qss"
     PROGRESS_DIALOG = "ProgressDialogModern.qss"
     PROPERTIES_UI = "PropertysUIMain.qss"
     DATES = "dates.qss"

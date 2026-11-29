@@ -11,11 +11,11 @@ from ..Logs.python_fail_logger import PythonFailLogger
 
 
 class MapCanvasGlassOverlayBase(QWidget):
-    """Shared lifecycle for fixed-position "glass" overlays on the QGIS map canvas.
+    """The lifecycle of a fixed-position overlay on the QGIS map canvas, apart from what it shows
+    (MapCanvasPanel).
 
-    Subclasses provide SIZE, START_Y, _build_ui() and _target_pos(); positioning,
-    the show/hide animation and the one-instance-per-session bookkeeping live here
-    so MapCanvasGlassActionBar and MapCanvasSearchBar don't each reimplement them.
+    A subclass provides SIZE or sizes itself, START_Y, _build_ui() and _target_pos(); positioning,
+    the show animation and the one-instance-per-session bookkeeping live here.
     """
 
     _active_instance = None

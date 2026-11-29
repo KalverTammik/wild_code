@@ -61,6 +61,16 @@ class ModuleIdentifyToolController:
             return True
         return False
 
+    @classmethod
+    def owns_tool(cls, tool) -> bool:
+        """Whether this map tool is the identify tool that is running."""
+        return tool is not None and cls._active_instance is not None and cls._active_instance._tool is tool
+
+    @classmethod
+    def cancel_active(cls) -> None:
+        if cls._active_instance is not None:
+            cls._active_instance.cancel(bring_front=False)
+
     def start(self) -> bool:
         module_key = self._active_module_key()
         if module_key not in self.SUPPORTED_MODULES:
