@@ -353,6 +353,7 @@ class FilteredFeedMixin:
         return Selection()
 
     def on_filters_applied(self, conditions: list, where_has) -> None:
+        self.toolbar_area.update_filter_count()
         if self.module_indicator is not None:
             self.module_indicator.show_selection(Selection(tuple(conditions), where_has), self._module_scope())
 

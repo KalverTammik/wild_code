@@ -44,3 +44,20 @@ kitsaimasse laiusse (`tests/test_record_card.py`).
 - Iga värv tuleb `Tones`-ist; `apply_status` ja `retheme` värvivad kaardi uuesti.
 - Kaardil on oma vari (`QGraphicsDropShadowEffect`); selle sisse teist graafikaefekti
   ei lisata.
+
+## Loendi tööriistariba ja grupi päised
+
+Tööriistariba (`ui/ToolbarArea.py`) kasutab sama nelja laiusklassi; klassi määrab riba
+laius. Mõõdud on failis `ui/toolbar_layouts.py`.
+
+| | L | M | S | XS |
+|---|---|---|---|---|
+| Filtrid | üksteise all | üksteise all, kitsamad | kõrvuti | „Filtrid“ nupu all |
+| Sordi ja grupeeri | üksteise all | üksteise all | üksteise all | üks „Vaade“ nupp |
+| Näidikud | samas reas | samas reas | eraldi real | eraldi real |
+| Graafik | kuni 260 | kuni 180 | kuni 200 | peidus |
+| Mooduli nupp | tekstiga | „+“ | „+“ | „+“ |
+
+Grupi päis (`ui/group_header.py`) on grupi värvis sakk joonel: staatusel staatuse värv,
+tähtaja grupil punane või kollane, vastutajal initsiaalid, prioriteedil lipp. Keritud
+grupi päis jääb loendi ülaossa.

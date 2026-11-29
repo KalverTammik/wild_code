@@ -92,6 +92,7 @@ class ModuleIndicator(QWidget):
     def __init__(self, module_key: str, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.module_key = module_key
+        self._summary_width = WIDTH
         self.shown = Selection()
         self.whole = Selection()
         row = QHBoxLayout(self)
@@ -164,8 +165,22 @@ class ModuleIndicator(QWidget):
             if card is not None:
                 card.colors = (colors.late, colors.soon, colors.fine, colors.total)
         self.summary.set_design(design)
+        self.summary.setFixedWidth(self._summary_width)
         if self.graphic is not None:
             self.graphic.update()
+        self.updateGeometry()
+
+    def set_widths(self, graph: int, summary: int) -> None:
+        """The widest the graph may grow (0: no graph) and the width of the numbers; the toolbar
+        chooses them for its own width."""
+        self._summary_width = summary
+        self.summary.setFixedWidth(summary)
+        if self.graphic is not None:
+            self.graphic.setVisible(graph > 0)
+            if graph > 0:
+                height = self.graphic.spec.size[1]
+                self.graphic.spec = self.graphic.spec._replace(size=(graph, height))
+                self.graphic.setMaximumSize(graph, height)
         self.updateGeometry()
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt override

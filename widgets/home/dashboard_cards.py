@@ -333,7 +333,8 @@ def works_trend_strip(b: Brush, data: Snapshot) -> None:
            10, b.muted)
     b.text((12, 47, 130, 15), b.say(TranslationKeys.HOME_COUNT_OVERDUE, count=_number(item.late)),
            10, b.late if item.late else b.muted, True)
-    b.spark((145, 12, b.size[0] - 159, 44), item.months, b.ok)
+    if b.size[0] - 159 >= 20:  # beside the figures there is room for the line
+        b.spark((145, 12, b.size[0] - 159, 44), item.months, b.ok)
 
 
 class CardSpec(NamedTuple):
@@ -356,7 +357,7 @@ PAGE: tuple = (
 
 
 _STRIP = (260, 69)
-_STRIP_MIN_WIDTH = 220
+_STRIP_MIN_WIDTH = 90  # a medium toolbar squeezes the graph this narrow
 
 
 def _strip(key: str, paint: Callable[[Brush, Snapshot], None]) -> CardSpec:

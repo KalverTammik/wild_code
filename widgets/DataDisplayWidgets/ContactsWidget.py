@@ -36,6 +36,11 @@ def shortened(text: str) -> str:
     return text if len(text) <= _LONGEST_TEXT else text[:_LONGEST_TEXT - 1].rstrip() + "…"
 
 
+def avatar_color(name: str) -> str:
+    """The colour follows the name, so a person looks the same everywhere."""
+    return _AVATAR_COLORS[zlib.crc32(name.encode("utf-8")) % len(_AVATAR_COLORS)]
+
+
 def contact_avatar(contact: ContactInfo, parent: QWidget) -> QLabel:
     """The colour follows the name, so a contact looks the same on every card."""
     avatar = QLabel(initials(contact.name), parent)
@@ -43,7 +48,7 @@ def contact_avatar(contact: ContactInfo, parent: QWidget) -> QLabel:
     avatar.setTextFormat(Qt.TextFormat.PlainText)
     avatar.setFixedSize(_AVATAR_SIZE, _AVATAR_SIZE)
     avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    color = _AVATAR_COLORS[zlib.crc32(contact.name.encode("utf-8")) % len(_AVATAR_COLORS)]
+    color = avatar_color(contact.name)
     corner = _RADIUS if contact.company else _AVATAR_SIZE // 2
     avatar.setStyleSheet(
         f"background: {color}; color: #ffffff; font-size: 10px; font-weight: bold; border-radius: {corner}px;")

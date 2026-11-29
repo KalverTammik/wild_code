@@ -1,10 +1,12 @@
 """The sort and group menus of a module list, and its cards under their group headings."""
 from qgis.PyQt.QtCore import QObject, QPoint, QTimer, Qt, pyqtSignal
+from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QActionGroup, QMenu, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from ..constants.file_paths import QssPaths
 from ..feed.list_view_service import LOCAL_SORTS, ListChoices, ListProfile, group_loaded_items
 from ..languages.translation_keys import TranslationKeys as K
+from .group_header import GroupHeader, group_info
 from .module_card_factory import ModuleCardFactory
 from .theme_manager import ThemeManager
 
@@ -27,7 +29,7 @@ class ListControls(QWidget):
         super().__init__(parent)
         self.lang = lang
         self.choices = ListChoices()
-        # One above the other: the toolbar has the height of the filters, and little width to spare.
+        # One above the other unless the toolbar turns them side by side.
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
@@ -146,6 +148,12 @@ class ListView(QObject):
         self._anchor_timer.setSingleShot(True)
         self._anchor_timer.timeout.connect(self._restore_anchor)
         self._anchor = None
+        # The heading of the group at the top stays in sight while its cards scroll.
+        self.sticky = None
+        self._sticky_timer = QTimer(self)
+        self._sticky_timer.setSingleShot(True)
+        self._sticky_timer.timeout.connect(self.update_sticky)
+        owner.scroll_area.verticalScrollBar().valueChanged.connect(self._scrolled)
 
     @property
     def all_collapsed(self):
@@ -166,6 +174,8 @@ class ListView(QObject):
         self._render_timer.stop()
         self._anchor_timer.stop()
         self._anchor = None
+        self._sticky_timer.stop()
+        self._hide_sticky()
         for widget in (*self.cards.values(), *self.headers.values()):
             self.owner.feed_layout.removeWidget(widget)
             widget.hide()
@@ -230,18 +240,10 @@ class ListView(QObject):
                 if self.choices.group != "none":
                     header = old_headers.pop(group.key, None)
                     if header is None:
-                        header = QToolButton(owner.feed_content)
-                        header.setObjectName("FeedGroupHeader")
-                        header.setCheckable(True)
-                        header.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-                        header.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-                        header.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+                        header = GroupHeader(owner.feed_content)
                         header.clicked.connect(lambda _checked=False, key=group.key: self._toggle_group(key))
-                        ThemeManager.apply_module_style(header, [QssPaths.MODULE_TOOLBAR])
-                    header.setText(owner.lang_manager.translate(K.LIST_GROUP_COUNT).format(name=group.label, count=len(group.items)))
-                    header.setToolTip(header.text() + "\n" + owner.lang_manager.translate(K.LIST_GROUP_SCOPE))
+                    header.show_group(group_info(group))
                     header.setChecked(expanded)
-                    header.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
                     self.headers[group.key] = header
                     if owner.feed_layout.indexOf(header) != position:
                         owner.feed_layout.insertWidget(position, header)
@@ -270,6 +272,7 @@ class ListView(QObject):
                 self._anchor_timer.start(0)
         finally:
             owner._ignore_scroll_event = previous_guard
+        self._sticky_timer.start(0)  # once the headings have their new places
         self.changed.emit()
 
     def _restore_anchor(self):
@@ -290,6 +293,44 @@ class ListView(QObject):
         finally:
             owner._ignore_scroll_event = previous_guard
 
+    # --- the heading that stays at the top -----------------------------------------
+    def _scrolled(self, _value: int) -> None:
+        self.update_sticky()
+
+    def update_sticky(self) -> None:
+        """Show over the list the heading whose group is scrolled past its own heading."""
+        area = self.owner.scroll_area
+        at = area.verticalScrollBar().value()
+        above = [(header.y(), key) for key, header in self.headers.items() if header.y() < at]
+        if not above:
+            self._hide_sticky()
+            return
+        key = max(above, key=lambda found: found[0])[1]
+        source = self.headers[key]
+        if self.sticky is None:
+            self.sticky = GroupHeader(area.viewport())
+            self.sticky.clicked.connect(self._close_from_sticky)
+        self.sticky.show_group(source.info)
+        self.sticky.setChecked(source.isChecked())
+        self.sticky.backdrop = QColor("#1f262d" if ThemeManager.effective_theme() == "dark" else "#f5f7f9")
+        self.sticky.setGeometry(source.x(), 0, source.width(), source.height())
+        self.sticky.show()
+        self.sticky.raise_()
+
+    def _hide_sticky(self) -> None:
+        if self.sticky is not None:
+            self.sticky.hide()
+
+    def _close_from_sticky(self, _checked: bool = False) -> None:
+        """Close the group and bring its heading to the top, where the user clicked."""
+        key = self.sticky.info.key
+        self._toggle_group(key)
+        header = self.headers.get(key)
+        if header is not None:
+            self.owner.scroll_area.verticalScrollBar().setValue(header.y())
+
     def retheme(self):
         for header in self.headers.values():
-            ThemeManager.apply_module_style(header, [QssPaths.MODULE_TOOLBAR])
+            header.retheme()
+        if self.sticky is not None:
+            self.update_sticky()

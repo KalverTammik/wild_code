@@ -22,6 +22,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QEvent
 
 from Kavitro_dev.widgets.DataDisplayWidgets.MembersView import AvatarBubble
 from Kavitro_dev.widgets.DelayHelpers.glow_progress_bar import GlowProgressBar
+from Kavitro_dev.ui.group_header import GroupHeader, GroupInfo
 from Kavitro_dev.widgets.DelayHelpers.LoadingSpinner import GradientSpinner
 from Kavitro_dev.widgets.home.dashboard_cards import PAGE, HomeCard, Snapshot
 from Kavitro_dev.widgets.RecordCard.header_band import HeaderBand
@@ -31,7 +32,8 @@ from Kavitro_dev.widgets.select_arrow import SelectArrow
 
 _APP = QgsApplication.instance() or QgsApplication([], False)
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
-PAINTED = {"AvatarBubble", "GlowProgressBar", "GradientSpinner", "HeaderBand", "HomeCard", "SelectArrow",
+PAINTED = {"AvatarBubble", "GlowProgressBar", "GradientSpinner", "GroupHeader", "HeaderBand", "HomeCard",
+           "SelectArrow",
            "TwoLineName"}
 
 
@@ -67,6 +69,14 @@ class CustomPaintingTest(unittest.TestCase):
         name.set_ink("#14181f")
         self._paint(name)
         self.assertEqual(len(name.lines(160)), 2)
+
+    def test_group_header(self) -> None:
+        bare = GroupHeader()  # before any group
+        self._paint(bare)
+        header = GroupHeader()
+        header.show_group(GroupInfo(("responsible", "1"), "Väga pika nimega vastutaja " * 4, 7, "pole", 2, 1))
+        header.resize(240, header.height())
+        self._paint(header)
 
     def test_every_painted_widget_is_covered_here(self) -> None:
         found = set()
