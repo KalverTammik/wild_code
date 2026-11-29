@@ -14,6 +14,7 @@ TRANSLATIONS = {
         TranslationKeys.LIST_SORT_GLOBAL: "Kogu filtreeritud tulemus",
         TranslationKeys.LIST_SORT_LOCAL: "Laaditud kannetes",
         TranslationKeys.LIST_SORT_TITLE: "Pealkiri",
+        TranslationKeys.LIST_SORT_NUMBER: "Number",
         TranslationKeys.LIST_SORT_DUE: "Tähtaeg",
         TranslationKeys.LIST_SORT_START: "Algusaeg",
         TranslationKeys.LIST_SORT_CREATED: "Loomise aeg",

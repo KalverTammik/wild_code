@@ -1,11 +1,17 @@
-"""A list module's toolbar filters, feed area and their loading and shutdown."""
+"""A list module's toolbar filters, sorting and grouping, feed area and their loading and shutdown."""
 from __future__ import annotations
 
 from typing import List, Optional
 
 from qgis.PyQt.QtCore import Qt, QTimer, pyqtSlot
 from qgis.PyQt.QtWidgets import QLabel, QSizePolicy, QVBoxLayout, QWidget
+from qgis.core import QgsSettings
 
+from ...constants.file_paths import GraphQLSettings
+from ...feed.list_view_service import (
+    LOCAL_SORTS, REMOTE_SORTS, ListChoices, ListPreferences, SortedFeedLogic, list_profile,
+)
+from ...languages.translation_keys import TranslationKeys
 from ...Logs.python_fail_logger import PythonFailLogger
 from ...module_manager import ModuleManager
 from ...python.latest_request import LatestRequest
@@ -13,7 +19,8 @@ from ...utils.api_error_handling import user_message
 from ...utils.SessionManager import SessionManager
 from ...utils.FilterHelpers.due_filters import due_soon_conditions, overdue_conditions
 from ...utils.FilterHelpers.FilterHelper import FilterHelper, FilterRefreshService
-from ...constants.module_names import Module
+from ...constants.module_names import Module, backend_module
+from ..list_presentation import ListControls, ListView
 from ...widgets.Filters.StatusFilterWidget import StatusFilterWidget
 from ...widgets.Filters.TagsFilterWidget import TagsFilterWidget
 from ...widgets.Filters.TypeFilterWidget import TypeFilterWidget
@@ -30,8 +37,13 @@ class FilteredFeedMixin:
     """
 
     FILTER_EVENT_PREFIX: str
+    FEED_LOGIC_CLS = SortedFeedLogic
     _feed_request: Optional[LatestRequest] = None
     _feed_request_key = None
+    _list_view: Optional[ListView] = None
+    _list_controls: Optional[ListControls] = None
+    _list_preferences: Optional[ListPreferences] = None
+    _list_choices = ListChoices()
 
     def _init_feed_module(self, module: Module, lang_manager) -> None:
         self.module_key = module.value
@@ -89,12 +101,46 @@ class FilteredFeedMixin:
 
         self.scroll_area.setWidgetResizable(True)
         self.scroll_area.setWidget(self.feed_content)
+        self._build_list_view()
+
+    def _build_list_view(self) -> None:
+        """The sort and group menus beside the filters, and the note on what they cover."""
+        self._list_profile = list_profile(f"{backend_module(self.module_key)}s")
+        self._list_view = ListView(self)
+        self._list_controls = ListControls(self.lang_manager, self._list_profile, self.toolbar_area)
+        self.toolbar_area.add_after_filters(self._list_controls)
+        self._list_controls.choicesChanged.connect(self._on_list_choices_changed)
+        self._list_controls.groupExpansionRequested.connect(self._list_view.set_groups_expanded)
+        self._list_scope_label = QLabel(self.footer_area)
+        self._list_scope_label.setObjectName("FeedListScope")
+        self._list_scope_label.setTextFormat(Qt.TextFormat.PlainText)
+        self._list_scope_label.setWordWrap(True)
+        self._list_scope_label.hide()
+        self.footer_area.layout().addWidget(self._list_scope_label, 1)
+        self._list_view.changed.connect(self._on_list_presentation_changed)
 
     def on_first_visible(self) -> None:
+        self.retheme()
+        self._load_list_choices()
         self._ensure_filters_loaded()
         self._refresh_filters()
 
+    def _load_list_choices(self) -> None:
+        session = SessionManager()
+        user = session.loggedInUser
+        user_id = (user.get("id") if isinstance(user, dict) else None) or session.get_username()
+        self._list_preferences = ListPreferences(
+            QgsSettings(), user_id=user_id, endpoint=GraphQLSettings.graphql_endpoint(),
+            module_key=self.module_key, profile=self._list_profile,
+        )
+        self._list_choices = self._list_preferences.load()
+        if self.feed_logic is not None:  # a module may build its feed with the first filters
+            self.feed_logic.choices = self._list_choices
+        self._list_controls.set_choices(self._list_choices)
+        self._list_view.set_choices(self._list_choices)
+
     def deactivate(self) -> None:
+        self._list_view.clear()
         self._invalidate_feed_request()
         if self.module_indicator is not None:
             self.module_indicator.cancel()
@@ -134,6 +180,7 @@ class FilteredFeedMixin:
         feed_logic = self.active_feed_logic
         if not self._activated or feed_logic is None:
             return []
+        feed_logic.choices = self._list_choices  # also a feed built after the choices were read
         if feed_logic.is_loading or (not feed_logic.has_more and not feed_logic._single_item_mode):
             # No request is sent: the synchronous path shows the empty state and the counter.
             return self.process_next_batch()
@@ -189,12 +236,116 @@ class FilteredFeedMixin:
         self._show_empty_state(feed_logic.last_error_message)
 
     def clear_feed(self, feed_layout, empty_state=None) -> None:
+        if self._list_view is not None:
+            self._list_view.clear()
         self._invalidate_feed_request()
         super().clear_feed(feed_layout, empty_state)
 
     def reset_feed_session(self) -> None:
+        if self._list_view is not None:
+            self._list_view.clear()
         self._invalidate_feed_request()
         super().reset_feed_session()
+
+    # --- Sorting and grouping ------------------------------------------------------------------
+    @staticmethod
+    def _list_query_key(choices):
+        """What of the choices changes the request."""
+        if choices.sort in REMOTE_SORTS:
+            return choices.sort, choices.descending
+        return "local" if choices.sort in LOCAL_SORTS else "default", False
+
+    def _on_list_choices_changed(self, choices) -> None:
+        reload_required = self._list_query_key(choices) != self._list_query_key(self._list_choices)
+        self._list_choices = choices
+        if self.feed_logic is not None:
+            self.feed_logic.choices = choices
+        if self._list_preferences is not None:
+            self._list_preferences.save(choices)
+        if reload_required:
+            self._reload_list_feed()
+        self._list_view.set_choices(choices)
+
+    def _reload_list_feed(self) -> None:
+        self.bump_token()
+        if self.feed_load_engine is not None:
+            self.feed_load_engine.reset()
+        if self.feed_logic is not None:
+            self.feed_logic.reset_pagination()
+        self.clear_feed(self.feed_layout, self.empty_state)
+        self.scroll_area.verticalScrollBar().setValue(0)
+        self._show_loading_placeholder()
+        if self._activated and self.feed_load_engine is not None:
+            self.feed_load_engine.schedule_load()
+
+    def _on_list_item_updated(self, item) -> None:
+        if str(item.get("id")) not in self._list_view.items:
+            return
+        if self._list_choices.sort in REMOTE_SORTS:  # its place in Kavitro's order may have changed
+            self._reload_list_feed()
+        else:
+            self._list_view.update_item(item)
+
+    def _progressive_insert_card(self, item, insert_at_top: bool = False) -> None:
+        self._list_view.add_item(item, insert_at_top=insert_at_top)
+
+    def _compute_loaded_cards(self) -> int:
+        if self._list_view is None:
+            return super()._compute_loaded_cards()
+        return len(self._list_view.items)
+
+    def _on_list_presentation_changed(self) -> None:
+        self._update_feed_counter_live()
+        count = len(self._list_view.items)
+        self.feed_counter.setToolTip(
+            self.lang_manager.translate(TranslationKeys.LIST_UNIQUE_COUNT).format(count=count))
+        messages = []
+        if self._list_choices.sort in LOCAL_SORTS:
+            messages.append(self.lang_manager.translate(TranslationKeys.LIST_LOCAL_NOTICE))
+        if self._list_choices.group != "none":
+            messages.append(self.lang_manager.translate(TranslationKeys.LIST_GROUP_NOTICE))
+        self._list_scope_label.setText(" · ".join(messages))
+        self._list_scope_label.setVisible(bool(messages))
+        if count and not self.feed_logic.last_error_message:
+            self._hide_loading_placeholder()
+        QTimer.singleShot(0, self._initial_autofill_tick)
+
+    def _schedule_post_batch_updates(self) -> None:
+        # Cards style themselves when constructed; do not restyle the entire feed per page.
+        self.scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self._update_counter_snapshot()
+
+    def _is_filled_plus_one(self) -> bool:
+        if self._list_view is not None and self._list_view.all_collapsed:
+            return True
+        return super()._is_filled_plus_one()
+
+    def _on_scroll_value(self, value: int) -> None:
+        if self._list_view is not None and self._list_view.all_collapsed:
+            return
+        super()._on_scroll_value(value)
+
+    def _initial_autofill_tick(self) -> None:
+        self._autofill_ticks = 0
+        if not self._activated or self._list_view is None or self._is_filled_plus_one():
+            return
+        engine = self.feed_load_engine
+        if engine is None or self.feed_logic.last_error_message:
+            return
+        # Resume after a page or a render, never poll while a network request is pending.
+        if self._list_view._render_timer.isActive():
+            return
+        if engine.has_buffer():
+            engine.drip_from_buffer(max_cards=3)
+        elif self.feed_logic.has_more and not self.feed_logic.is_loading:
+            engine.schedule_load()
+
+    def retheme(self) -> None:
+        super().retheme()
+        if self._list_controls is not None:
+            self._list_controls.retheme()
+        if self._list_view is not None:
+            self._list_view.retheme()
 
     # --- The indicator: counts what the filters leave, and filters the list by due date --------
     def _module_scope(self) -> Selection:

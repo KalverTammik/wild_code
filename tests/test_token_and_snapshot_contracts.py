@@ -18,7 +18,7 @@ from qgis.PyQt.QtWidgets import QApplication, QWidget
 
 from Kavitro_dev.modules.Settings import SettingsUI as settings_module
 from Kavitro_dev.modules.Settings.SettingsUI import SettingsModule
-from Kavitro_dev.modules.works.works_list_service import WorksFeedLogic
+from Kavitro_dev.feed.list_view_service import SortedFeedLogic
 from Kavitro_dev.ui.mixins.token_mixin import TokenMixin
 from Kavitro_dev.widgets.Filters.StatusFilterWidget import StatusFilterWidget
 from Kavitro_dev.widgets.Filters.TagsFilterWidget import TagsFilterWidget
@@ -125,7 +125,7 @@ class WorksPageCopyTest(unittest.TestCase):
         client = patch("Kavitro_dev.feed.FeedLogic.APIClient")
         client.start()
         self.addCleanup(client.stop)
-        self.feed = WorksFeedLogic("task", "ListFilteredTasks.graphql", root_field="tasks")
+        self.feed = SortedFeedLogic("task", "ListFilteredTasks.graphql", root_field="tasks")
 
     def test_the_page_read_into_the_copy_becomes_the_feeds(self) -> None:
         copy = self.feed.snapshot()

@@ -4,13 +4,12 @@ Projects module UI – residentne muster ModuleBaseUI peal.
 Erinevus teiste moodulitega: FEED_LOGIC klass, pealkiri, ning TYPE filtrit ei kasutata.
 """
 
-from typing import Optional, Type, List, Any
+from typing import Optional, List, Any
 from qgis.PyQt.QtWidgets import QWidget
 
 from ...ui.ModuleBaseUI import ModuleBaseUI
 from ...ui.mixins.filtered_feed_mixin import FilteredFeedMixin
 from ...constants.module_names import Module
-from ...feed.FeedLogic import UnifiedFeedLogic as FeedLogic
 from ...utils.FilterHelpers.FilterHelper import FilterRefreshService
 from ...utils.search.SearchOpenItemMixin import SearchOpenItemMixin
 from ...languages.language_manager import LanguageManager
@@ -19,7 +18,6 @@ from ...languages.translation_keys import TranslationKeys
 
 class ProjectsModule(SearchOpenItemMixin, FilteredFeedMixin, ModuleBaseUI):
 
-    FEED_LOGIC_CLS: Type[FeedLogic] = FeedLogic
     QUERY_FILE = "ListFilteredProjects.graphql"
     SINGLE_ITEM_QUERY_FILE = "w_projects_module_data_by_item_id.graphql"
     FILTER_EVENT_PREFIX = "projects"

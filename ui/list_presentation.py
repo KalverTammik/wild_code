@@ -1,18 +1,16 @@
-"""Compact Works list menus and reusable card/group presentation."""
+"""The sort and group menus of a module list, and its cards under their group headings."""
 from qgis.PyQt.QtCore import QObject, QPoint, QTimer, Qt, pyqtSignal
-from qgis.PyQt.QtWidgets import QActionGroup, QHBoxLayout, QMenu, QSizePolicy, QToolButton, QWidget
+from qgis.PyQt.QtWidgets import QActionGroup, QMenu, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
-from ...constants.file_paths import QssPaths
-from ...languages.translation_keys import TranslationKeys as K
-from .works_list_service import (
-    GROUP_FIELDS, LOCAL_SORTS, REMOTE_SORTS, ListChoices, group_loaded_items,
-)
-from ...ui.module_card_factory import ModuleCardFactory
-from ...ui.theme_manager import ThemeManager
+from ..constants.file_paths import QssPaths
+from ..feed.list_view_service import LOCAL_SORTS, ListChoices, ListProfile, group_loaded_items
+from ..languages.translation_keys import TranslationKeys as K
+from .module_card_factory import ModuleCardFactory
+from .theme_manager import ThemeManager
 
 
 FIELD_LABELS = {
-    "default": K.LIST_SORT_DEFAULT, "title": K.LIST_SORT_TITLE,
+    "default": K.LIST_SORT_DEFAULT, "title": K.LIST_SORT_TITLE, "number": K.LIST_SORT_NUMBER,
     "due": K.LIST_SORT_DUE, "start": K.LIST_SORT_START,
     "created": K.LIST_SORT_CREATED, "updated": K.LIST_SORT_UPDATED,
     "status": K.LIST_SORT_STATUS, "type": K.LIST_SORT_TYPE,
@@ -21,15 +19,16 @@ FIELD_LABELS = {
 }
 
 
-class WorksListControls(QWidget):
+class ListControls(QWidget):
     choicesChanged = pyqtSignal(object)
     groupExpansionRequested = pyqtSignal(bool)
 
-    def __init__(self, lang, parent=None):
+    def __init__(self, lang, profile: ListProfile, parent=None):
         super().__init__(parent)
         self.lang = lang
         self.choices = ListChoices()
-        layout = QHBoxLayout(self)
+        # One above the other: the toolbar has the height of the filters, and little width to spare.
+        layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(3)
         self.sort_button = QToolButton(self)
@@ -42,6 +41,7 @@ class WorksListControls(QWidget):
             button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             layout.addWidget(button)
         self.sort_menu = QMenu(self.sort_button)
         self.sort_menu.setToolTipsVisible(True)
@@ -50,7 +50,8 @@ class WorksListControls(QWidget):
         self.sort_actions = {}
         default = self.sort_menu.addAction(lang.translate(K.LIST_SORT_DEFAULT))
         self._add_sort_action(default, sort_group, "default", False)
-        for fields, section in ((REMOTE_SORTS, K.LIST_SORT_GLOBAL), (LOCAL_SORTS, K.LIST_SORT_LOCAL)):
+        for fields, section in ((profile.remote_sorts, K.LIST_SORT_GLOBAL),
+                                (profile.local_sorts, K.LIST_SORT_LOCAL)):
             self.sort_menu.addSection(lang.translate(section))
             for name in fields:
                 title = lang.translate(FIELD_LABELS[name])
@@ -63,7 +64,7 @@ class WorksListControls(QWidget):
         self.group_button.setMenu(self.group_menu)
         group_actions = QActionGroup(self)
         self.group_actions = {}
-        for name in GROUP_FIELDS:
+        for name in profile.groups:
             action = self.group_menu.addAction(lang.translate(FIELD_LABELS[name]))
             action.setCheckable(True)
             group_actions.addAction(action)
@@ -127,7 +128,7 @@ class WorksListControls(QWidget):
             ThemeManager.apply_module_style(menu, [QssPaths.POPUP])
 
 
-class WorksListView(QObject):
+class ListView(QObject):
     changed = pyqtSignal()
 
     def __init__(self, owner):

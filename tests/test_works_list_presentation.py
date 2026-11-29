@@ -22,8 +22,8 @@ from qgis.PyQt.QtWidgets import QApplication, QFrame, QLabel, QVBoxLayout
 
 from property_fixtures import wait_until
 from Kavitro_dev.languages.language_manager import LanguageManager
-from Kavitro_dev.modules.works.works_list_service import (
-    ListChoices, WorksFeedLogic, WorksListPreferences, group_loaded_items, sort_loaded_items,
+from Kavitro_dev.feed.list_view_service import (
+    ListChoices, ListPreferences, SortedFeedLogic, group_loaded_items, list_profile, sort_loaded_items,
 )
 from Kavitro_dev.modules.works.WorksUi import WorksModule
 from Kavitro_dev.ui.module_card_factory import ModuleCardFactory
@@ -89,13 +89,15 @@ class WorksListRulesTest(unittest.TestCase):
         settings = Mock()
         settings.value.side_effect = lambda key, default: data.get(key, default)
         settings.setValue.side_effect = data.__setitem__
-        prefs = WorksListPreferences(settings, user_id='u1', endpoint='test')
+        profile = list_profile('tasks')
+        prefs = ListPreferences(settings, user_id='u1', endpoint='test', module_key='works', profile=profile)
         choice = ListChoices('responsible', True, 'deadline')
         prefs.save(choice)
         self.assertEqual(prefs.load(), choice)
         for kwargs in ({'user_id':'u2', 'endpoint':'test'}, {'user_id':'u1', 'endpoint':'live'},
                        {'user_id':'u1', 'endpoint':'test', 'module_key':'asbuilt'}):
-            self.assertEqual(WorksListPreferences(settings, **kwargs).load(), ListChoices())
+            made = ListPreferences(settings, profile=profile, **{'module_key': 'works', **kwargs})
+            self.assertEqual(made.load(), ListChoices())
         data[prefs.key] = '{invalid'
         self.assertEqual(prefs.load(), ListChoices())
 
@@ -105,7 +107,7 @@ class WorksSortedFeedTest(unittest.TestCase):
         self.client_patch = patch('Kavitro_dev.feed.FeedLogic.APIClient')
         self.client = self.client_patch.start().return_value
         self.addCleanup(self.client_patch.stop)
-        self.feed = WorksFeedLogic('task', 'ListFilteredTasks.graphql', root_field='tasks')
+        self.feed = SortedFeedLogic('task', 'ListFilteredTasks.graphql', root_field='tasks')
 
     def test_sort_and_scope_survive_pagination_and_null_pass(self):
         self.feed.choices = ListChoices('due')

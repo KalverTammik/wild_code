@@ -2,6 +2,7 @@ query coordinations(
   $first: Int
   $after: String
   $where: QueryCoordinationsWhereWhereConditions
+  $orderBy: [QueryCoordinationsOrderByOrderByClause!]
   $whereHas: [CoordinationsWhereHasInput!]
   $propertiesFirst: Int = 1
   $propertiesAfter: String
@@ -13,6 +14,7 @@ query coordinations(
     first: $first
     after: $after
     where: $where
+    orderBy: $orderBy
     whereHas: $whereHas
   ) {
     pageInfo {

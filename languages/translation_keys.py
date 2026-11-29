@@ -25,6 +25,7 @@ class TranslationKeys:
     LIST_SORT_GLOBAL = "list_sort_global"
     LIST_SORT_LOCAL = "list_sort_local"
     LIST_SORT_TITLE = "list_sort_title"
+    LIST_SORT_NUMBER = "list_sort_number"
     LIST_SORT_DUE = "list_sort_due"
     LIST_SORT_START = "list_sort_start"
     LIST_SORT_CREATED = "list_sort_created"

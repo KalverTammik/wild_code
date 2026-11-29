@@ -5,7 +5,6 @@ from typing import List, Optional
 
 from qgis.PyQt.QtWidgets import QWidget
 
-from ...feed.FeedLogic import UnifiedFeedLogic as FeedLogic
 from ...languages.language_manager import LanguageManager
 from ...ui.ModuleBaseUI import ModuleBaseUI
 from ...ui.mixins.filtered_feed_mixin import FilteredFeedMixin
@@ -16,7 +15,6 @@ from ...constants.module_names import Module, ModuleSupports
 
 
 class TaskModuleBaseUI(SearchOpenItemMixin, FilteredFeedMixin, ModuleBaseUI):
-    FEED_LOGIC_CLS = FeedLogic
     FEED_MODULE_ENUM = Module.TASK
     FEED_ROOT_FIELD = "tasks"
     QUERY_FILE = "ListFilteredTasks.graphql"

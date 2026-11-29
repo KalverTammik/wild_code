@@ -2,6 +2,7 @@ query Projects(
   $first: Int
   $after: String
   $where: QueryProjectsWhereWhereConditions
+  $orderBy: [QueryProjectsOrderByOrderByClause!]
   $whereHas: [ProjectsWhereHasInput!]
   $propertiesFirst: Int = 1
   $propertiesAfter: String
@@ -12,6 +13,7 @@ query Projects(
     first: $first
     after: $after
     where: $where
+    orderBy: $orderBy
     whereHas: $whereHas
   ) {
     pageInfo {
@@ -31,6 +33,7 @@ query Projects(
           id
           name
           color
+          type
         }
         startAt
         dueAt

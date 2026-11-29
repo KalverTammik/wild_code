@@ -14,6 +14,7 @@ TRANSLATIONS = {
         TranslationKeys.LIST_SORT_GLOBAL: "All filtered results",
         TranslationKeys.LIST_SORT_LOCAL: "Loaded items only",
         TranslationKeys.LIST_SORT_TITLE: "Title",
+        TranslationKeys.LIST_SORT_NUMBER: "Number",
         TranslationKeys.LIST_SORT_DUE: "Due date",
         TranslationKeys.LIST_SORT_START: "Start date",
         TranslationKeys.LIST_SORT_CREATED: "Created",

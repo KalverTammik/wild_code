@@ -9,7 +9,7 @@ Staatus- ja liigifiltri ning filtrite värskendamise ja tühjendamise täpne kä
 | Nupp või nupurühm | Peamine mõju | Kas toiming on tagasi võetav? |
 |---|---|---|
 | **… Detailne ülevaade** | Laadib töö kirjelduse ja failide kokkuvõtte sama kirjekaardi sisse | Püsiandmeid ei muudeta |
-| **Staatuseriba** | Muudab Kavitro ülesande staatust ja proovib tööde põhikihti sünkroonida | Eraldi kinnitust ega automaatset tagasivõtmist ei ole |
+| **Staatuse tekst** | Muudab Kavitro ülesande staatust ja proovib tööde põhikihti sünkroonida | Eraldi kinnitust ega automaatset tagasivõtmist ei ole |
 | **Ava kirje brauseris** | Avab töö või teostusjoonise Kavitro ülesande veebivaate | Visuaal andmeid ei muuda |
 | **Seosta kinnistuid / Näita seotud kinnistuid kaardil** | Seoseta olekus võib pärast ülevaate kinnitamist lisada Kavitro kinnistuseoseid; seosega olekus kuvab seotud kinnistud ja fokuseerib mooduli põhikihi objekti | Seostamist selle töövooga tagasi võtta ei saa; kaardil näitamine püsiandmeid ei muuda |
 | Töö **Lisa uus töö** | Loob Kavitro ülesande, geomeetria ja QGIS-i tööpunkti ning proovib lisada kinnistuseose | Sammud ei ole ühine tehing |
@@ -38,15 +38,15 @@ Detail jääb kirjekaardi eluea jooksul vahemällu. Ahendamine ja uuesti avamine
 
 Kirjeldus ja failid laaditakse taustal; failipäringu viga kuvatakse detailis.
 
-## Staatuseriba
+## Staatuse muutmine
 
-Töö ja teostusjoonise kirjekaardi vasakus servas on kitsas värviline staatuseriba. Hiirega ribale liikudes kuvatakse staatuse nimi. Vasakklõps avab valiku ainult siis, kui kirjekaardil on kirje ID.
+Töödel pole numbrit, seega täidab staatus kogu ploki päise vasakus servas. Klõps staatusel avab valiku ainult siis, kui kirjekaardil on kirje ID.
 
 Valikus kuvatakse kuni 100 kõigile ülesannetele määratud staatust, mitte ainult mooduli seadistustes eelistatud staatuseid. Praegune staatus on visuaalselt esile tõstetud.
 
 Uue staatuse valimisel:
 
-1. menüü sulgub ja riba näitab laadimisolekut;
+1. menüü sulgub ja staatuse asemel näidatakse laadimisolekut („…“);
 2. Kavitro ülesande staatus uuendatakse kohe, ilma eraldi kinnitusküsimuseta;
 3. ülesanne laaditakse võimaluse korral uuesti;
 4. kirjekaart ehitatakse värskete andmetega uuesti;

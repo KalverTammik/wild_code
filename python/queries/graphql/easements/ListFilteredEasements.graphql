@@ -2,6 +2,7 @@ query Easements(
   $first: Int
   $after: String
   $where: QueryEasementsWhereWhereConditions
+  $orderBy: [QueryEasementsOrderByOrderByClause!]
   $propertiesFirst: Int = 25
   $propertiesAfter: String
   $membersFirst: Int = 10
@@ -11,6 +12,7 @@ query Easements(
     first: $first
     after: $after
     where: $where
+    orderBy: $orderBy
   ) {
     pageInfo {
       currentPage

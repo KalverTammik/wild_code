@@ -18,6 +18,7 @@ from qgis.PyQt.QtCore import QCoreApplication, QEvent, Qt
 from qgis.PyQt.QtWidgets import QApplication
 
 from Kavitro_dev.Logs.python_fail_logger import PythonFailLogger
+from Kavitro_dev.feed.list_view_service import ListChoices, SortedFeedLogic
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import TranslationKeys
 from Kavitro_dev.module_manager import ModuleManager
@@ -29,6 +30,8 @@ from Kavitro_dev.modules.projects.ProjectsUi import ProjectsModule
 from Kavitro_dev.modules.task_shared.task_module_base_ui import TaskModuleBaseUI
 from Kavitro_dev.python.api_client import APIClient
 from Kavitro_dev.ui.ModuleBaseUI import ModuleBaseUI
+from Kavitro_dev.ui.mixins import filtered_feed_mixin
+from Kavitro_dev.ui.mixins.filtered_feed_mixin import FilteredFeedMixin
 from Kavitro_dev.utils.FilterHelpers.FilterHelper import FilterHelper, FilterRefreshService
 from Kavitro_dev.constants.module_names import Module, ModuleSupports
 from Kavitro_dev.widgets.Filters.StatusFilterWidget import StatusFilterWidget
@@ -108,6 +111,107 @@ class ModuleIdentityTest(ModuleCase):
                 self.assertEqual(module.objectName(), spec.module.value)
                 self.assertEqual(module.lang_manager.language, self.lang.language)
                 self.assertIs(module.get_widget(), module)
+
+
+class ModuleSortingAndGroupingTest(ModuleCase):
+    """Every list sorts and groups alike; what is offered follows what its records have."""
+
+    # sorts by Kavitro (title column first), values sorted among the loaded records, groups
+    EXPECTED = {
+        ContractsModule: ("NAME", True, ("status", "type", "responsible"),
+                          ("none", "status", "type", "responsible", "deadline")),
+        CoordinationModule: ("JOB_NAME", True, ("status", "type", "responsible"),
+                             ("none", "status", "type", "responsible", "deadline")),
+        ProjectsModule: ("NAME", True, ("status", "responsible"),
+                         ("none", "status", "responsible", "deadline")),
+        AsBuiltModule: ("TITLE", False, ("status", "type", "priority", "responsible"),
+                        ("none", "status", "type", "priority", "responsible", "deadline")),
+        EasementsModule: ("NAME", True, ("status", "type", "responsible"),
+                          ("none", "status", "type", "responsible", "deadline")),
+    }
+
+    def test_each_module_offers_what_its_records_have(self) -> None:
+        for spec in SPECS:
+            with self.subTest(module=spec.cls.__name__):
+                module = self.build(spec)
+                _title, numbered, local, groups = self.EXPECTED[spec.cls]
+                controls = module._list_controls
+                offered = {name for name, _descending in controls.sort_actions}
+
+                self.assertEqual("number" in offered, numbered)
+                self.assertEqual(offered - {"default", "title", "number", "due", "start", "created", "updated"},
+                                 set(local))
+                self.assertEqual(tuple(controls.group_actions), groups)
+                self.assertTrue(module.toolbar_area.isAncestorOf(controls))
+                self.assertIs(module.FEED_LOGIC_CLS, SortedFeedLogic)
+
+    def test_a_sort_by_kavitro_uses_the_column_of_the_modules_records(self) -> None:
+        for spec in SPECS:
+            with self.subTest(module=spec.cls.__name__):
+                module = self.build(spec)
+                feed = module.feed_logic or module.FEED_LOGIC_CLS(module.module_key, module.QUERY_FILE)
+                feed.choices = ListChoices("title", True)
+                sent = {}
+
+                def answer(_query, variables, **_kwargs):
+                    sent.update(variables)
+                    return {"data": {}}
+
+                with patch.object(feed.api_client, "send_query", side_effect=answer):
+                    feed.fetch_next_batch()
+
+                column = self.EXPECTED[spec.cls][0]
+                self.assertEqual(sent["orderBy"], [{"column": column, "order": "DESC"},
+                                                   {"column": "ID", "order": "ASC"}])
+                self.assertIn("orderBy: $orderBy", feed.query)
+
+    def test_a_feed_built_after_the_choices_were_read_sorts_by_them(self) -> None:
+        module, request = self.loading_module_for(BY_CLASS[CoordinationModule])
+        module._list_choices = ListChoices("due")
+
+        module.load_next_batch()
+
+        snapshot = request.submit.call_args.args[1]
+        self.assertEqual(snapshot.choices, ListChoices("due"))
+
+    def loading_module_for(self, spec):
+        module = self.build(spec)
+        self.assertIsNone(module.feed_logic)
+        module.feed_logic = module.FEED_LOGIC_CLS(module.module_key, module.QUERY_FILE)
+        module._activated = True
+        module._feed_request = Mock()
+        return module, module._feed_request
+
+    def test_a_default_order_sends_no_order_clause(self) -> None:
+        module = self.build(BY_CLASS[ProjectsModule])
+        sent = {}
+        with patch.object(module.feed_logic.api_client, "send_query",
+                          side_effect=lambda _query, variables, **_kw: sent.update(variables) or {"data": {}}):
+            module.feed_logic.fetch_next_batch()
+        self.assertNotIn("orderBy", sent)
+
+    def test_a_modules_saved_choices_come_back_on_the_first_view(self) -> None:
+        saved = {}
+
+        class Settings:
+            def value(self, key, default):
+                return saved.get(key, default)
+
+            def setValue(self, key, value):  # noqa: N802 - as QgsSettings
+                saved[key] = value
+
+        with patch.object(filtered_feed_mixin, "QgsSettings", Settings),                 patch.object(filtered_feed_mixin.SessionManager, "get_username", return_value="kasutaja"),                 patch.object(FilteredFeedMixin, "_refresh_filters"),                 patch.object(FilteredFeedMixin, "_ensure_filters_loaded"):
+            first = self.build(BY_CLASS[ContractsModule])
+            first.on_first_visible()
+            first._list_controls.group_actions["status"].trigger()
+            again = self.build(BY_CLASS[ContractsModule])
+            again.on_first_visible()
+            other = self.build(BY_CLASS[ProjectsModule])
+            other.on_first_visible()
+
+        self.assertEqual(again._list_choices, ListChoices(group="status"))
+        self.assertEqual(again.feed_logic.choices, ListChoices(group="status"))
+        self.assertEqual(other._list_choices, ListChoices())
 
 
 class ModuleFiltersTest(ModuleCase):
@@ -363,7 +467,7 @@ class ModuleLifecycleTest(ModuleCase):
         module.feed_load_engine = Mock()
         module.feed_load_engine.has_buffer.return_value = False
         module._is_scrollable = Mock(return_value=False)
-        with patch("Kavitro_dev.ui.mixins.progressive_load_mixin.QTimer.singleShot") as later:
+        with patch("Kavitro_dev.ui.mixins.filtered_feed_mixin.QTimer.singleShot") as later:
             module.feed_logic.is_loading = True
             module._initial_autofill_tick()
             module.feed_load_engine.schedule_load.assert_not_called()
@@ -374,8 +478,9 @@ class ModuleLifecycleTest(ModuleCase):
             later.assert_not_called()
             module.feed_load_engine.has_buffer.return_value = True
             module._initial_autofill_tick()
-            module.feed_load_engine.feed_until_filled_plus_one.assert_called_once_with(max_cards=50)
-            later.assert_called_once()
+            # A few cards at a time: the list draws them, and drawing starts the next tick.
+            module.feed_load_engine.drip_from_buffer.assert_called_once_with(max_cards=3)
+            later.assert_not_called()
 
     def loading_module(self, spec):
         module = self.build(spec)

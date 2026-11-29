@@ -9,8 +9,8 @@ Nuppude eeldused, täpne salvestusjärjekord, katkestamine ja veateed on alamfai
 | Nupp või toiming | Asukoht | Lühikirjeldus |
 |---|---|---|
 | **Lisa uus töö** | Tööde loendi filtrirea parem osa | Käivitab uue töö loomise kaardipunktist. |
-| **… Detailne ülevaade** | Töö kirjekaardi alumine serv | Avab töö kirjelduse ja failide kokkuvõtte. |
-| **Staatuseriba** | Töö kirjekaardi vasak serv | Avab võimalike staatuste loendi ja lubab töö staatust muuta. |
+| **Rohkem / Vähem** | Töö kirjekaardi alumine serv | Avab töö kirjelduse ja failide kokkuvõtte. |
+| **Staatuse tekst „Avatud ▾“** | Töö kirjekaardi päise vasak serv | Avab võimalike staatuste loendi ja lubab töö staatust muuta. |
 | **Ava kirje brauseris** | Töö kirjekaardi toimingurida | Avab töö Kavitro veebirakenduses. |
 | **Seosta kinnistuid / Näita seotud kinnistuid kaardil** | Töö kirjekaardi toimingurida | Seoseta tööl käivitab seostamisikoon kinnistute seostamise. Seosega tööl näitab kaardiikoon seotud kinnistuid ja fokuseerib töö punkti tööde kihil. |
 | **Rohkem toiminguid** | Töö kirjekaardi toimingurida | Avab töö kaardi- ja seostamistoimingud. |
@@ -38,8 +38,8 @@ Topeltklõps dialoogi tabelireal käitub samuti nagu **Ava valitud**.
 
 | Nupp või toiming | Asukoht | Lühikirjeldus |
 |---|---|---|
-| **… Detailne ülevaade** | Teostusjoonise kirjekaardi alumine serv | Avab kirjelduse ja failide kokkuvõtte. |
-| **Staatuseriba** | Teostusjoonise kirjekaardi vasak serv | Avab staatuse valiku ja lubab kirje staatust muuta. |
+| **Rohkem / Vähem** | Teostusjoonise kirjekaardi alumine serv | Avab kirjelduse ja failide kokkuvõtte. |
+| **Staatuse tekst „Avatud ▾“** | Teostusjoonise kirjekaardi päise vasak serv | Avab staatuse valiku ja lubab kirje staatust muuta. |
 | **Ava kirje brauseris** | Kirjekaardi toimingurida | Avab teostusjoonise Kavitro ülesande veebivaate. |
 | **Seosta kinnistuid / Näita seotud kinnistuid kaardil** | Kirjekaardi toimingurida | Seoseta kirjel käivitab seostamisikoon kinnistute seostamise. Seosega kirjel näitab kaardiikoon seotud kinnistuid ja fokuseerib teostusjoonise põhikihi objekti. |
 | **Rohkem toiminguid** | Kirjekaardi toimingurida | Avab märkmete, geomeetria ja kinnistuseoste toimingud. |

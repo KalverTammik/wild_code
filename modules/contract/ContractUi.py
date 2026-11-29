@@ -4,14 +4,13 @@ Contracts module UI – residentne muster ModuleBaseUI peal.
 Erinevus teiste moodulitega: FEED_LOGIC klass, pealkiri, ning TYPE filter ON lubatud.
 """
 
-from typing import Optional, Type, List
+from typing import Optional, List
 
 from qgis.PyQt.QtWidgets import QWidget
 
 from ...ui.ModuleBaseUI import ModuleBaseUI
 from ...ui.mixins.filtered_feed_mixin import FilteredFeedMixin
 from ...constants.module_names import Module
-from ...feed.FeedLogic import UnifiedFeedLogic as FeedLogic
 from ...utils.search.SearchOpenItemMixin import SearchOpenItemMixin
 from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
@@ -19,7 +18,6 @@ from ...languages.translation_keys import TranslationKeys
 
 class ContractsModule(SearchOpenItemMixin, FilteredFeedMixin, ModuleBaseUI):
 
-    FEED_LOGIC_CLS: Type[FeedLogic] = FeedLogic
     QUERY_FILE = "ListFilteredContracts.graphql"
     SINGLE_ITEM_QUERY_FILE = "w_contracts_module_data_by_item_id.graphql"
     FILTER_EVENT_PREFIX = "contract"

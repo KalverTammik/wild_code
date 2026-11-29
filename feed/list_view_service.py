@@ -1,4 +1,9 @@
-"""Ordering, grouping and saved presentation choices for the Works feed."""
+"""Ordering, grouping and saved presentation choices of the module lists.
+
+What a list offers depends on its records (`list_profile`). Sorting by a column of Kavitro orders the
+whole filtered result (`SortedFeedLogic`); sorting by a value Kavitro cannot order by names, and all
+grouping, work on the records loaded so far.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -7,15 +12,21 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from ...feed.FeedLogic import UnifiedFeedLogic
-from ...languages.translation_keys import TranslationKeys as K
-from ...python.responses import DataDisplayExtractors
+from ..languages.translation_keys import TranslationKeys as K
+from ..python.responses import DataDisplayExtractors
+from .FeedLogic import UnifiedFeedLogic
 
-
+# sort name -> Kavitro's order column; the title's column depends on the records
 REMOTE_SORTS = {
-    "title": "TITLE", "due": "DUE_AT", "start": "START_AT",
+    "title": "NAME", "number": "NUMBER", "due": "DUE_AT", "start": "START_AT",
     "created": "CREATED_AT", "updated": "UPDATED_AT",
 }
+# root field of the list query -> where it differs from REMOTE_SORTS; None: the records have no such column
+_COLUMNS = {
+    "tasks": {"title": "TITLE", "number": None},
+    "coordinations": {"title": "JOB_NAME"},
+}
+_NULLABLE = ("DUE_AT", "START_AT", "CREATED_AT", "UPDATED_AT")
 LOCAL_SORTS = ("status", "type", "priority", "responsible")
 SORT_FIELDS = ("default", *REMOTE_SORTS, *LOCAL_SORTS)
 GROUP_FIELDS = ("none", "status", "type", "priority", "responsible", "deadline")
@@ -31,9 +42,37 @@ class ListChoices:
     group: str = "none"
 
 
-class WorksListPreferences:
-    def __init__(self, settings, *, user_id, endpoint, module_key="works"):
+@dataclass(frozen=True)
+class ListProfile:
+    """The sorting and grouping one module's list offers, in menu order."""
+
+    remote_sorts: tuple
+    local_sorts: tuple
+    groups: tuple
+
+    @property
+    def sorts(self) -> tuple:
+        return ("default", *self.remote_sorts, *self.local_sorts)
+
+
+def list_profile(root_field: str) -> ListProfile:
+    """`root_field` names the records ("projects", "tasks", ...): only tasks have a priority, and
+    projects have no type."""
+    columns = _COLUMNS.get(root_field, {})
+    offered = {"type": root_field != "projects", "priority": root_field == "tasks"}
+    return ListProfile(
+        tuple(name for name in REMOTE_SORTS if columns.get(name, True) is not None),
+        tuple(name for name in LOCAL_SORTS if offered.get(name, True)),
+        tuple(name for name in GROUP_FIELDS if offered.get(name, True)),
+    )
+
+
+class ListPreferences:
+    """A user's choices for one module's list, kept apart per user and Kavitro environment."""
+
+    def __init__(self, settings, *, user_id, endpoint, module_key, profile: ListProfile):
         self.settings = settings
+        self.profile = profile
         identity = json.dumps([endpoint, str(user_id)], ensure_ascii=False)
         self.key = (f"kavitro/list-view/{hashlib.sha256(identity.encode()).hexdigest()}/{module_key}"
                     if user_id else None)
@@ -47,9 +86,9 @@ class WorksListPreferences:
         if not isinstance(value, dict):
             value = {}
         return ListChoices(
-            value.get("sort") if value.get("sort") in SORT_FIELDS else "default",
+            value.get("sort") if value.get("sort") in self.profile.sorts else "default",
             value.get("descending") is True,
-            value.get("group") if value.get("group") in GROUP_FIELDS else "none",
+            value.get("group") if value.get("group") in self.profile.groups else "none",
         )
 
     def save(self, choices):
@@ -158,20 +197,21 @@ def group_loaded_items(items, choices, lang, *, today=None):
     return sorted(groups.values(), key=lambda group: (group.order, str(group.key)))
 
 
-class WorksFeedLogic(UnifiedFeedLogic):
+class SortedFeedLogic(UnifiedFeedLogic):
+    """Server sorting with an explicit second pass for missing date values."""
+
     _PAGE_STATE = UnifiedFeedLogic._PAGE_STATE + ('_missing_phase', '_sort_seen_ids')
 
-    def snapshot(self):
-        snapshot = super().snapshot()
-        snapshot._sort_seen_ids = set(self._sort_seen_ids)
-        return snapshot
-
-    """Server sorting with an explicit second pass for missing date values."""
     def __init__(self, *args, **kwargs):
         self.choices = ListChoices()
         self._missing_phase = False
         self._sort_seen_ids = set()
         super().__init__(*args, **kwargs)
+
+    def snapshot(self):
+        snapshot = super().snapshot()
+        snapshot._sort_seen_ids = set(self._sort_seen_ids)
+        return snapshot
 
     def reset(self):
         super().reset()
@@ -184,7 +224,9 @@ class WorksFeedLogic(UnifiedFeedLogic):
         if not self.has_more or self.is_loading:
             return []
         column = REMOTE_SORTS.get(self.choices.sort)
-        nullable = column in ("DUE_AT", "START_AT", "CREATED_AT", "UPDATED_AT")
+        if column is not None:
+            column = _COLUMNS.get(self.root_field, {}).get(self.choices.sort, column)
+        nullable = column in _NULLABLE
         # At most two requests: an empty non-null page may transition to nulls.
         for _ in range(2):
             original_where, original_extra = self.where, self._extra_args

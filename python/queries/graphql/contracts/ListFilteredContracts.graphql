@@ -2,6 +2,7 @@ query contracts(
   $first: Int
   $after: String
   $where: QueryContractsWhereWhereConditions
+  $orderBy: [QueryContractsOrderByOrderByClause!]
   $whereHas: [ContractsWhereHasInput!]
   $propertiesFirst: Int = 1
   $propertiesAfter: String
@@ -12,6 +13,7 @@ query contracts(
     first: $first
     after: $after
     where: $where
+    orderBy: $orderBy
     whereHas: $whereHas
   ) {
     pageInfo {
@@ -30,6 +32,10 @@ query contracts(
           amount
           currencyCode
         }
+        startAt
+        dueAt
+        createdAt
+        updatedAt
         signedAt
         completedAt
         warrantyDueAt
