@@ -90,16 +90,6 @@ QLabel#ProjectPrivateIcon {
 
 
 
-QFrame#InfocardHeaderFrame { 
-    border-bottom: 1px solid rgba(9,144,143,0.30);
-    border-left: none;
-    border-right: none;
-    border-top: none;
-    padding: 0;
-    margin: 0;
-    border-radius: 0;
-}
-
 /* Name line */
 
 
@@ -110,17 +100,6 @@ QLabel#ProjectClientLabel {
     font-weight: 500;
     padding: 2px 0px 1px 0px;
 }
-QLabel#TypeInlineLabel {
-    color: #a5efe8;
-    font-size: 11px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 10px;
-    border: 1px solid rgba(9,144,143,0.55);
-    background: rgba(9,144,143,0.22);
-}
-
-
 /* Name line */
 QLabel#ProjectNameLabel {
     color: #e8e9ef;

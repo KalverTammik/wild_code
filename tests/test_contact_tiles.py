@@ -16,7 +16,7 @@ from qgis.PyQt.QtWidgets import QFrame, QLabel
 
 from Kavitro_dev.python.responses import DataDisplayExtractors
 from Kavitro_dev.ui.theme_manager import ThemeManager
-from Kavitro_dev.widgets.DataDisplayWidgets.InfoCardHeader import InfocardHeaderFrame
+from Kavitro_dev.ui.module_card_factory import ModuleCardFactory
 from Kavitro_dev.widgets.DataDisplayWidgets.ContactsWidget import ClientWidget, ContactsWidget, initials
 
 _APP = QgsApplication.instance() or QgsApplication([], False)
@@ -109,11 +109,11 @@ class ContactTilesTest(unittest.TestCase):
         self.assertIn("border-radius: 6px", company.styleSheet())
 
     def test_the_client_is_a_tile_that_says_so(self) -> None:
-        data = {"client": {"displayName": " Kindel Tugi OÜ ", "type": "COMPANY"}}
-        header = InfocardHeaderFrame(data, module_name="projects")
-        self.addCleanup(header.deleteLater)
+        data = {"id": "1", "client": {"displayName": " Kindel Tugi OÜ ", "type": "COMPANY"}}
+        card = ModuleCardFactory.create_item_card(data, module_name="project")
+        self.addCleanup(card.deleteLater)
 
-        client = header.findChild(ClientWidget)
+        client = card.findChild(ClientWidget)
 
         self.assertEqual(self.texts(client, "ContactName"), ["Kindel Tugi OÜ"])
         self.assertEqual(len(self.texts(client, "ContactRole")), 1)

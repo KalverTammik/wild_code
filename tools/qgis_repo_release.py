@@ -42,6 +42,7 @@ DEFAULT_EXCLUDE_DIRS: Tuple[str, ...] = (
     "tests",
     "tools",
     "Temporary",
+    "dev_tools",
     "release_repo",
     "tmp_release_repo",
     "build",

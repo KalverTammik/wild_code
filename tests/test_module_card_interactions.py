@@ -84,8 +84,8 @@ class ModuleCardInteractionTest(unittest.TestCase):
     def frame(self):
         host = QWidget()
         layout = QVBoxLayout(host)
-        frame = ExtraInfoFrame({"id": "task-1", "name": "Kasutaja määratud nimi"}, "works",
-                               handle_host=host)
+        frame = ExtraInfoFrame({"id": "task-1", "name": "Kasutaja määratud nimi"}, "works")
+        layout.addWidget(frame.handle)
         layout.addWidget(frame)
         host.resize(650, 100)
         self.show(host)
@@ -159,7 +159,7 @@ class ModuleCardInteractionTest(unittest.TestCase):
         frame._expand_handle.click()
         self.wait_for(started.is_set)
         self.assertTrue(frame._expand_handle.isChecked())
-        self.assertEqual(frame._expand_handle.arrowType(), Qt.ArrowType.UpArrow)
+        self.assertIn("⌃", frame._expand_handle.text())
         frame._expand_handle.click()
         gate.set()
         self.wait_for(lambda: not _ACTIVE_THREADS)
@@ -168,8 +168,7 @@ class ModuleCardInteractionTest(unittest.TestCase):
         frame._expand_handle.click()
         self.wait_for(lambda: frame._detail_container.height() > 24)
         self.assertEqual(self.description_api.call_count, 1)
-        self.assertEqual(frame._expand_handle.size().width(), 56)
-        self.assertEqual(frame._expand_handle.size().height(), 16)
+        self.assertIn("⌃", frame.handle.text())
 
     def test_opening_second_card_collapses_first(self):
         first = self.frame()

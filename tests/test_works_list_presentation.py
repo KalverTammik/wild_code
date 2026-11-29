@@ -291,7 +291,7 @@ class WorksListWidgetTest(unittest.TestCase):
         self.assertIn((('status', 'Töös'), '2'), groups)
         self.assertEqual(self.ui._compute_loaded_cards(), 2)
 
-    def test_real_card_status_edit_updates_every_occurrence_and_handles_stay_at_bottom(self):
+    def test_real_card_status_edit_updates_every_occurrence_and_each_keeps_its_more_button(self):
         self.patches[-1].stop()
         self.ui._list_controls.group_actions['responsible'].trigger()
         self.add(task(1, names=['Kalver', 'Mari']))
@@ -306,9 +306,8 @@ class WorksListWidgetTest(unittest.TestCase):
             if key[1] == '1':
                 self.assertEqual(card.findChild(StatusChangeController)._item_data['status']['name'], 'Valmis')
             frame = card.findChild(ExtraInfoFrame)
-            handle = frame._expand_handle
-            self.assertEqual(handle.y(), card.height() - handle.height() - 1)
-            self.assertGreater(handle.x(), 0)
+            self.assertTrue(card.isAncestorOf(frame.handle))
+            self.assertTrue(frame.handle.isVisibleTo(card))
         self.assertEqual(self.ui._compute_loaded_cards(), 2)
 
     def test_late_edit_cannot_restore_cleared_feed(self):

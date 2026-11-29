@@ -17,8 +17,6 @@ from qgis.PyQt.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QScrollArea
 from ..ui.ToolbarArea import ModuleToolbarArea
 from ..widgets.FeedCounterWidget import FeedCounterWidget
 from ..ui.module_card_factory import ModuleCardFactory
-from .theme_manager import ThemeManager, styleExtras
-from ..constants.file_paths import QssPaths
 from ..widgets.Filters.filter_refresh_helper import FilterRefreshHelper
 from .mixins.dedupe_mixin import DedupeMixin
 from .mixins.feed_counter_mixin import FeedCounterMixin
@@ -424,12 +422,9 @@ class ModuleBaseUI(DedupeMixin, FeedCounterMixin, ProgressiveLoadMixin, TokenMix
         FilterRefreshHelper.retheme_refresh_widget(self._filter_refresh_widget)
 
         for card in self.scroll_area.findChildren(QWidget, "ModuleInfoCard"):
-            ThemeManager.apply_module_style(card, [QssPaths.MODULE_CARD])
-            styleExtras.apply_chip_shadow(card)
-            for child in card.findChildren(QWidget):
-                child_retheme = getattr(child, "retheme", None)
-                if callable(child_retheme):
-                    child_retheme()
+            retheme = getattr(card, "retheme", None)
+            if callable(retheme):  # a record card rethemes its own parts
+                retheme()
 
     # ------------------------------------------------------------------
     # Helpers

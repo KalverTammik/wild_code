@@ -24,11 +24,15 @@ from Kavitro_dev.widgets.DataDisplayWidgets.MembersView import AvatarBubble
 from Kavitro_dev.widgets.DelayHelpers.glow_progress_bar import GlowProgressBar
 from Kavitro_dev.widgets.DelayHelpers.LoadingSpinner import GradientSpinner
 from Kavitro_dev.widgets.home.dashboard_cards import PAGE, HomeCard, Snapshot
+from Kavitro_dev.widgets.RecordCard.header_band import HeaderBand
+from Kavitro_dev.widgets.RecordCard.parts import TwoLineName
+from Kavitro_dev.widgets.RecordCard.tones import tones_for
 from Kavitro_dev.widgets.select_arrow import SelectArrow
 
 _APP = QgsApplication.instance() or QgsApplication([], False)
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
-PAINTED = {"AvatarBubble", "GlowProgressBar", "GradientSpinner", "HomeCard", "SelectArrow"}
+PAINTED = {"AvatarBubble", "GlowProgressBar", "GradientSpinner", "HeaderBand", "HomeCard", "SelectArrow",
+           "TwoLineName"}
 
 
 class CustomPaintingTest(unittest.TestCase):
@@ -49,6 +53,20 @@ class CustomPaintingTest(unittest.TestCase):
         QCoreApplication.processEvents()
         widget.grab()
         self.assertEqual(self.failures, [], type(widget).__name__)
+
+    def test_record_card_header_and_two_line_name(self) -> None:
+        bare = HeaderBand(10)  # before any colours
+        bare.resize(400, 40)
+        self._paint(bare)
+        header = HeaderBand(10)
+        header.resize(400, 40)
+        header.set_tones(tones_for("6fcf73"))
+        self._paint(header)
+        name = TwoLineName("Väga pika nimega projekt, mis ei mahu ühele reale ega ka kahele reale ära " * 2)
+        name.resize(160, 40)
+        name.set_ink("#14181f")
+        self._paint(name)
+        self.assertEqual(len(name.lines(160)), 2)
 
     def test_every_painted_widget_is_covered_here(self) -> None:
         found = set()

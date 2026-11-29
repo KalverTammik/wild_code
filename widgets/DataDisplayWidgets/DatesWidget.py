@@ -70,9 +70,6 @@ class DatesWidget(QWidget):
         super().__init__(parent)
         self.item_data = item_data
         self.lang_manager = LanguageManager()
-        self._compact = False
-        self._wide_container = None
-        self._compact_container = None
         self.hover_popup = None
         self._hover_anchor = None
         self._hide_timer = QTimer(self)
@@ -118,24 +115,8 @@ class DatesWidget(QWidget):
             due_text = DateHelpers.format_short_date(primary_dt, locale)
             tooltip_text = full_tooltip(primary_option['label'], primary_dt)
 
-            self._wide_container = self._create_due_container(
-                primary_option['label'],
-                due_text,
-                tooltip_text,
-                state,
-                compact=False,
-            )
-            self._compact_container = self._create_due_container(
-                primary_option['label'],
-                due_text,
-                tooltip_text,
-                state,
-                compact=True,
-            )
-
-            self.main_layout.addWidget(self._wide_container)
-            self.main_layout.addWidget(self._compact_container)
-            self._apply_compact_mode(False)
+            self.main_layout.addWidget(self._create_due_container(
+                primary_option['label'], due_text, tooltip_text, state))
         else:
             placeholder_text = self.lang_manager.translate(TranslationKeys.DATA_DISPLAY_WIDGETS_DATES_EMPTY)
             placeholder = QLabel(placeholder_text)
@@ -161,16 +142,16 @@ class DatesWidget(QWidget):
         )
         self.retheme()
 
-    def _create_due_container(self, label_text, value_text, tooltip_text, state, compact=False):
+    def _create_due_container(self, label_text, value_text, tooltip_text, state):
         due_container = QFrame(self)
         due_container.setObjectName("DueDateContainer")
-        due_layout = QVBoxLayout(due_container) if compact else QHBoxLayout(due_container)
+        due_layout = QHBoxLayout(due_container)
         due_layout.setContentsMargins(4, 2, 4, 2)
-        due_layout.setSpacing(0 if compact else 4)
+        due_layout.setSpacing(4)
 
         primary_label = QLabel(f"{label_text}:")
         primary_label.setObjectName("DateLabel")
-        due_layout.addWidget(primary_label, 0, Qt.AlignmentFlag.AlignHCenter if compact else Qt.AlignmentFlag.AlignLeft)
+        due_layout.addWidget(primary_label, 0, Qt.AlignmentFlag.AlignLeft)
 
         due_value = QLabel(value_text)
         due_value.setObjectName("DateValue")
@@ -181,26 +162,12 @@ class DatesWidget(QWidget):
         elif state == 'soon':
             due_value.setProperty("due_soon", "true")
 
-        due_layout.addWidget(due_value, 0, Qt.AlignmentFlag.AlignHCenter if compact else Qt.AlignmentFlag.AlignLeft)
-        if not compact:
-            due_layout.addStretch()
+        due_layout.addWidget(due_value, 0, Qt.AlignmentFlag.AlignLeft)
+        due_layout.addStretch()
 
         due_container.setMouseTracking(True)
         due_container.installEventFilter(self)
         return due_container
-
-    def _apply_compact_mode(self, compact):
-        self._compact = compact
-        if self._wide_container:
-            self._wide_container.setVisible(not compact)
-        if self._compact_container:
-            self._compact_container.setVisible(compact)
-
-    def set_compact(self, compact):
-        if compact == self._compact:
-            return
-        self._apply_compact_mode(compact)
-
 
     def eventFilter(self, obj, event):
         PopupHelpers.handle_popup_hover_event(

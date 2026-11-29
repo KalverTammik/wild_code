@@ -155,6 +155,7 @@ class DetailRefreshTest(DialogStubCase):
         connection_module.QWidget.__init__(actions)
         self.addCleanup(actions.deleteLater)
         actions._map_button, actions._folder_button, actions._action_payload = Mock(), Mock(), {}
+        actions._show_words = Mock()  # the buttons' words are not part of this
         changes = []
         actions.item_changed.connect(lambda: changes.append(1))
 

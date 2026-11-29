@@ -74,6 +74,7 @@ jobs:
             --exclude 'tests/' \
             --exclude 'tools/' \
             --exclude 'Temporary/' \
+            --exclude 'dev_tools/' \
             --exclude 'tmp_release_repo/' \
             --exclude 'bpmn/' \
             --exclude 'vs-code-bpmn-io/' \

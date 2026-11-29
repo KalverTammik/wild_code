@@ -28,7 +28,7 @@ KEY_CLASSES = {
     if isinstance(cls, type) and cls.__module__ == translation_keys.__name__
 }
 TRANSLATE_CALLS = {"translate", "translate_static"}
-SKIPPED_PARTS = {"tests", "tools", ".venv", "Temporary", "release_repo", "docs", "__pycache__"}
+SKIPPED_PARTS = {"tests", "dev_tools", "tools", ".venv", "Temporary", "release_repo", "docs", "__pycache__"}
 
 # Calls whose first argument is shown to the user as text.
 TEXT_SINK_CALLS = {

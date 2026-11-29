@@ -200,6 +200,12 @@ class ThemeManager(QObject):
         return css
 
     @staticmethod
+    def qss_text(qss_files) -> str:
+        """The style sheet text of these files in the current theme, for a widget that adds rules of its own."""
+        theme_dir = StylePaths.DARK if is_dark(ThemeManager.effective_theme()) else StylePaths.LIGHT
+        return ThemeManager._read_qss(theme_dir, tuple(qss_files))
+
+    @staticmethod
     def apply_theme(widget, theme_dir, qss_files=None):
         if widget is None:
             return

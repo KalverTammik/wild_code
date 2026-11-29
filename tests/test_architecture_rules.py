@@ -36,7 +36,7 @@ from qgis.PyQt.QtCore import QT_VERSION
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PLUGIN_ROOT.parent))
-SKIP_DIRS = {"tests", "Temporary", "release_repo", "tools", "__pycache__", ".git", ".venv"}
+SKIP_DIRS = {"tests", "dev_tools", "Temporary", "release_repo", "tools", "__pycache__", ".git", ".venv"}
 
 LANGUAGE_PARAMETER_NAMES = {"lang_manager", "lang_mgr", "lang", "language", "_lang", "translator"}
 # LanguageManager(language=None) follows the plugin-wide language; a value pins one. That is the whole API.

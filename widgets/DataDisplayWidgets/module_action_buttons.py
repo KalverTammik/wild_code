@@ -116,7 +116,6 @@ class CardActionButton(QPushButton):
         self.setAutoDefault(False)
         self.setDefault(False)
         self.setProperty("variant", ButtonVariant.ICON)
-        self.setFixedSize(22, 20)
         self.setIconSize(QSize(14, 14))
         if icon_name:
             self.setIcon(ThemeManager.get_qicon(icon_name))
@@ -203,7 +202,7 @@ class MoreActionsButton(CardActionButton):
         tooltip = lang_manager.translate(ToolbarTranslationKeys.MORE_ACTIONS)
         super().__init__(
             "MoreActionsButton",
-            IconNames.ICON_ADD,
+            None,
             tooltip,
             lang_manager,
         )
@@ -264,6 +263,10 @@ class MoreActionsButton(CardActionButton):
         while card is not None and card.objectName() != "ModuleInfoCard":
             card = card.parentWidget()
         if card is None:
+            return
+        apply_to_card = getattr(card, "apply_status", None)
+        if callable(apply_to_card):
+            apply_to_card(self.item_data)
             return
         for status_widget in card.findChildren(MainStatusWidget):
             status_widget.apply_status(self.item_data)

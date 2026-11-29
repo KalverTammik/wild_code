@@ -35,6 +35,15 @@ jooksutatakse enne commit'i.
   mooduli vaates paneeli QSS-i ei ole.
 - Näidisandmed on koodis või loetakse Kavitrost; midagi ei salvestata.
 
+## Kohalik kujunduslabor
+
+Pikema kujundustöö labor elab kaustas `dev_tools/design_lab/`. Seda kausta Git ei jälgi
+(`.gitignore`) ja see ei lähe väljalaskesse; avalehe nupp ilmub ainult arendusversioonis
+ja ainult siis, kui kaust on olemas (`widgets/WelcomePage.py`). Labor jääb alles, et
+stiili saaks kolleegiga üle vaadata ja katsetada; „Salvesta seaded“ kirjutab valiku kausta
+`Temporary/design_lab/`. Kasutusel olev kaart on eraldi kood (`widgets/RecordCard/`,
+vt `docs/development/record_card.md`): labori muudatus pluginat ei muuda.
+
 ## Valmis näited git'i ajaloos
 
 Commit `cbc36a5` (v2.12.113) sisaldab mõlemat paneeli töötaval kujul:

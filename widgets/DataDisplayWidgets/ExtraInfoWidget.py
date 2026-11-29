@@ -1,8 +1,8 @@
 import weakref
 from qgis.PyQt import sip
 
-from qgis.PyQt.QtCore import QEvent, QEasingCurve, QPoint, QPropertyAnimation, QTimer, Qt
-from qgis.PyQt.QtWidgets import QHBoxLayout, QWidget, QVBoxLayout, QFrame, QToolButton, QSizePolicy
+from qgis.PyQt.QtCore import QEvent, QEasingCurve, QPropertyAnimation, QTimer, Qt
+from qgis.PyQt.QtWidgets import QHBoxLayout, QPushButton, QWidget, QVBoxLayout, QFrame, QToolButton, QSizePolicy
 from ...constants.file_paths import QssPaths
 from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
@@ -11,14 +11,15 @@ from .ModuleConfig import ModuleConfigFactory
 
 
 class ExtraInfoFrame(QFrame):
+    """The detail under a card, and the "more" button that opens it (`handle`; the card places it)."""
+
     _expanded_inline_frame_ref = None
 
-    def __init__(self, item_data, module_name=None, parent=None, handle_host=None):
+    def __init__(self, item_data, module_name=None, parent=None):
         super().__init__(parent)
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setObjectName("ExtraInfoOuterFrame")
         self._lang = LanguageManager()
-        self._handle_host = handle_host if handle_host is not None else self
         self._detail_container = None
         self._detail_layout = None
         self._detail_widget = None
@@ -28,9 +29,6 @@ class ExtraInfoFrame(QFrame):
         self._height_timer = QTimer(self)
         self._height_timer.setSingleShot(True)
         self._height_timer.timeout.connect(self._refresh_detail_height)
-        self._position_timer = QTimer(self)
-        self._position_timer.setSingleShot(True)
-        self._position_timer.timeout.connect(self._position_handle)
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(0)
@@ -45,21 +43,20 @@ class ExtraInfoFrame(QFrame):
             return
 
         self._init_project_detail_container()
-        self._expand_handle = QToolButton(self._handle_host)
+        self._expand_handle = QPushButton(self)
         self._expand_handle.setObjectName("ExtraInfoHandleButton")
-        self._expand_handle.setAutoRaise(True)
-        self._expand_handle.setFixedSize(56, 16)
-        self._expand_handle.setArrowType(Qt.ArrowType.DownArrow)
+        self._expand_handle.setAutoDefault(False)
         self._expand_handle.setCheckable(True)
+        self._expand_handle.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         self._expand_handle.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self._expand_handle.setCursor(Qt.CursorShape.PointingHandCursor)
         self._update_handle_state()
         self._expand_handle.clicked.connect(self._on_handle_clicked)
-        self._expand_handle.raise_()
-        if self._handle_host is not self:
-            self._handle_host.installEventFilter(self)
 
-        self._schedule_position_handle()
+    @property
+    def handle(self):
+        """The button that opens the detail; None for a record without one."""
+        return self._expand_handle
 
     @classmethod
     def _expanded_project_frame(cls):
@@ -80,7 +77,7 @@ class ExtraInfoFrame(QFrame):
         self._detail_container.hide()
 
         self._detail_layout = QVBoxLayout(self._detail_container)
-        self._detail_layout.setContentsMargins(0, 8, 0, 8)
+        self._detail_layout.setContentsMargins(8, 8, 8, 8)
         self._detail_layout.setSpacing(0)
         # Refresh: the detail is loaded once per opening of the card, so a change made elsewhere needs a reload.
         refresh_row = QHBoxLayout()
@@ -153,13 +150,13 @@ class ExtraInfoFrame(QFrame):
         key = TranslationKeys.CARD_DETAIL_CLOSE if self._detail_expanded else TranslationKeys.CARD_DETAIL_OPEN
         text = self._lang.translate(key)
         self._expand_handle.setChecked(self._detail_expanded)
-        self._expand_handle.setArrowType(Qt.ArrowType.UpArrow if self._detail_expanded else Qt.ArrowType.DownArrow)
+        word = TranslationKeys.CARD_DETAIL_LESS if self._detail_expanded else TranslationKeys.CARD_DETAIL_MORE
+        arrow = "⌃" if self._detail_expanded else "⌄"
+        self._expand_handle.setText(f"{self._lang.translate(word)} {arrow}")
         self._expand_handle.setToolTip(text)
         self._expand_handle.setAccessibleName(text)
 
     def eventFilter(self, obj, event):
-        if obj is self._handle_host and event.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show, QEvent.Type.LayoutRequest):
-            self._schedule_position_handle()
         if event.type() == QEvent.Type.LayoutRequest and self._detail_expanded:
             if not self._height_timer.isActive():
                 self._height_timer.start(0)
@@ -172,7 +169,6 @@ class ExtraInfoFrame(QFrame):
             return  # The animation's finished handler picks up the new content size.
         self._detail_container.setMaximumHeight(self._project_detail_target_height())
         self.updateGeometry()
-        self._schedule_position_handle()
 
     def _project_detail_target_height(self) -> int:
         if self._detail_layout is None:
@@ -205,35 +201,6 @@ class ExtraInfoFrame(QFrame):
             return
         self._detail_container.setMaximumHeight(self._project_detail_target_height())
 
-    def moveEvent(self, event):  # noqa: N802 - Qt override
-        super().moveEvent(event)
-        self._schedule_position_handle()
-
-    def showEvent(self, event):  # noqa: N802 - Qt override
-        super().showEvent(event)
-        self._schedule_position_handle()
-
-    def _schedule_position_handle(self):
-        if not self._position_timer.isActive():
-            self._position_timer.start(0)
-
-    def _position_handle(self):
-        host = self._handle_host
-        if host is None or self._expand_handle is None or not host.isVisible():
-            return
-
-        handle_x = max(0, (self.width() - self._expand_handle.width()) // 2)
-        if host is self:
-            target_x = handle_x
-            target_y = max(0, self.height() - self._expand_handle.height() - 1)
-        else:
-            host_pos = self.mapTo(host, QPoint(0, 0))
-            target_x = max(0, host_pos.x() + handle_x)
-            target_y = max(0, host.height() - self._expand_handle.height() - 1)
-
-        self._expand_handle.move(QPoint(target_x, target_y))
-        self._expand_handle.raise_()
-
     def resizeEvent(self, event):  # noqa: N802 - Qt override
         super().resizeEvent(event)
         if (
@@ -243,15 +210,23 @@ class ExtraInfoFrame(QFrame):
             and self._detail_animation.state() != QPropertyAnimation.State.Running
         ):
             self._detail_container.setMaximumHeight(self._project_detail_target_height())
-        self._schedule_position_handle()
+
+    def apply_tones(self, tones) -> None:
+        """Wear the colours of the record's status (widgets/RecordCard/tones.py)."""
+        if self._expand_handle is None:
+            return
+        self._expand_handle.setStyleSheet(
+            f"QPushButton {{ background: transparent; color: {tones.accent}; border: none; border-radius: 6px;"
+            "padding: 0px 8px; margin: 0px; min-width: 48px; min-height: 24px; max-height: 24px;"
+            "font-size: 11px; font-weight: 700; }"
+            f"QPushButton:hover, QPushButton:focus {{ background: {tones.pale}; }}")
+        self._detail_container.setStyleSheet(
+            ThemeManager.qss_text([QssPaths.MODULE_INFO])
+            + f"\nQFrame#ExtraInfoInlineDetail {{ border-top: 1px solid {tones.line}; }}")
 
     def retheme(self) -> None:
         if self._extra_info_widget is not None:
             self._extra_info_widget.retheme()
-        if self._expand_handle is not None:
-            ThemeManager.apply_module_style(self._expand_handle, [QssPaths.MODULE_INFO])
-        if self._detail_container is not None:
-            ThemeManager.apply_module_style(self._detail_container, [QssPaths.MODULE_INFO])
         if self._detail_widget is not None:
             self._detail_widget.retheme()
 

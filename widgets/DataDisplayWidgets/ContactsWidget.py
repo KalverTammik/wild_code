@@ -69,12 +69,16 @@ class ContactTiles(OverflowRow):
         self.retheme()
 
     def retheme(self) -> None:
-        self.setStyleSheet(self._style(ThemeManager.effective_theme() == "dark"))
+        self.setStyleSheet(self.style_text())
         for tile in self._tiles:
             tile.hide()
             tile.deleteLater()
         self._tiles = [self._tile(contact, self) for contact in self._contacts]
         self.reflow()
+
+    def style_text(self) -> str:
+        """The tiles' own style in the current theme; a card adds its colours over it."""
+        return self._style(ThemeManager.effective_theme() == "dark")
 
     def entry_count(self) -> int:
         return len(self._contacts)

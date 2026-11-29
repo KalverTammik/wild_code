@@ -1,22 +1,10 @@
-from qgis.PyQt.QtCore import Qt, QTimer, QEvent
-from qgis.PyQt.QtWidgets import (
-    QLabel, QVBoxLayout, QHBoxLayout, QFrame,
-    QSizePolicy
-)
+"""The record name on a card: one line, cut with "…" when the card is too narrow for it."""
+from qgis.PyQt.QtCore import Qt, QTimer
+from qgis.PyQt.QtWidgets import QLabel, QSizePolicy
 try:
     from qgis.PyQt import sip
 except ImportError:  # pragma: no cover - runtime availability depends on QGIS/PyQt packaging
     sip = None
-from ...ui.theme_manager import ThemeManager
-from ...constants.module_icons import MiscIcons
-from ...languages.language_manager import LanguageManager
-from ...languages.translation_keys import TranslationKeys
-from ...module_manager import ModuleManager
-from ...python.responses import DataDisplayExtractors
-from ...constants.module_names import Module
-from .ContactsWidget import ClientWidget
-from .PriorityWidget import PriorityWidget
-from ..Tags.record_tags import RecordTagsView
 
 
 class ElidedLabel(QLabel):
@@ -28,11 +16,18 @@ class ElidedLabel(QLabel):
         self._elide_timer = QTimer(self)
         self._elide_timer.setSingleShot(True)
         self._elide_timer.timeout.connect(self._safe_elide)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.setWordWrap(False)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.setObjectName("ElidedLabel")
         self.setMinimumHeight(12)
+
+    def sizeHint(self):  # noqa: N802 - Qt override
+        """The room the whole text asks for; a hint from the cut text would keep the label cut."""
+        hint = super().sizeHint()
+        self.ensurePolished()
+        hint.setWidth(self.fontMetrics().horizontalAdvance(self._full) + 6)
+        return hint
 
     def setText(self, text):
         self._full = text or ""
@@ -92,148 +87,3 @@ class ElidedLabel(QLabel):
             super().setText(elided)
         finally:
             self._is_eliding = False
-
-
-class WrappingTextLabel(QLabel):
-    def __init__(self, text="", parent=None):
-        super().__init__(text or "", parent)
-        self.setWordWrap(True)
-        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Preferred)
-
-    def setText(self, text):
-        full_text = text or ""
-        self.setToolTip(full_text)
-        super().setText(full_text)
-
-
-class InfocardHeaderFrame(QFrame):
-    def __init__(self, item_data, module_name=None, parent=None):
-        super().__init__(parent)
-
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setObjectName("InfocardHeaderFrame")
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self.setMinimumHeight(0)
-        self._lang = LanguageManager()
-        self._number_badge = None
-        self._name_label = None
-        self._type_badge = None
-
-        root = QHBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(6)
-
-        # Left column
-        left = QFrame(self)
-        left.setObjectName("HeaderLeft")
-        leftL = QVBoxLayout(left)
-        leftL.setContentsMargins(0, 0, 0, 0)
-        leftL.setSpacing(4)
-
-
-        # Name row: conditional layout based on number display setting
-        nameRow = QHBoxLayout()
-        nameRow.setContentsMargins(0,0,0,0)
-        nameRow.setSpacing(6)
-
-        if module_name != Module.PROJECT.value and DataDisplayExtractors.extract_is_public(item_data):
-            privateIcon = QLabel()
-            privateIcon.setObjectName("ProjectPrivateIcon")
-            privateIcon.setToolTip(self._lang.translate(TranslationKeys.DATA_DISPLAY_WIDGETS_INFOCARDHEADER_TOOLTIP))
-            icon = ThemeManager.get_qicon(MiscIcons.ICON_IS_PRIVATE)
-            privateIcon.setPixmap(icon.pixmap(12, 12))
-            nameRow.addWidget(privateIcon, 0, Qt.AlignmentFlag.AlignVCenter)
-
-        number = DataDisplayExtractors.extract_item_number(item_data) or '-'
-        if number and number != '-':
-            numberBadge = QLabel(str(number))
-            numberBadge.setObjectName("ProjectNumberBadge")
-            numberBadge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            numberBadge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
-            self._number_badge = numberBadge
-            nameRow.addWidget(numberBadge, 0, Qt.AlignmentFlag.AlignVCenter)
-
-        priority_widget = PriorityWidget(item_data, parent=self)
-        if not priority_widget.isHidden():
-            nameRow.addWidget(priority_widget, 0, Qt.AlignmentFlag.AlignVCenter)
-
-        name = DataDisplayExtractors.extract_item_name(item_data)
-        nameLabel = WrappingTextLabel(name)
-        nameLabel.setObjectName("ProjectNameLabel")
-        nameLabel.setMinimumWidth(0)
-        nameRow.addWidget(nameLabel, 1, Qt.AlignmentFlag.AlignVCenter)
-        self._name_label = nameLabel
-
-        leftL.addLayout(nameRow)
-
-        type_badge = self._create_type_badge(item_data, module_name)
-        self._type_badge = type_badge
-        client = DataDisplayExtractors.extract_client(item_data)
-        if type_badge is not None or client is not None:
-            metaRow = QHBoxLayout()
-            metaRow.setContentsMargins(0, 0, 0, 0)
-            metaRow.setSpacing(6)
-
-            if type_badge is not None:
-                metaRow.addWidget(type_badge, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-
-            if client is not None:
-                metaRow.addWidget(ClientWidget(client, left), 1, Qt.AlignmentFlag.AlignVCenter)
-            else:
-                metaRow.addStretch(1)
-            leftL.addLayout(metaRow)
-
-        tags = DataDisplayExtractors.extract_tags(item_data)
-        if tags:
-            leftL.addWidget(RecordTagsView(module_name, tags, left))
-
-        root.addWidget(left, 1, Qt.AlignmentFlag.AlignVCenter)
-        self._sync_number_badge_width()
-        self._sync_vertical_metrics()
-
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
-            self._sync_number_badge_width()
-            self._sync_vertical_metrics()
-
-    def _sync_number_badge_width(self):
-        badge = self._number_badge
-        if badge is None:
-            return
-        badge.ensurePolished()
-        text_width = badge.fontMetrics().horizontalAdvance(badge.text())
-        badge.setFixedWidth(max(24, text_width + 18))
-
-    def _sync_vertical_metrics(self):
-        if self._name_label is not None:
-            name_h = max(16, self._name_label.fontMetrics().height() + 3)
-            self._name_label.setMinimumHeight(name_h)
-        if self._type_badge is not None:
-            chip_h = max(16, self._type_badge.fontMetrics().height() + 5)
-            self._type_badge.setFixedHeight(chip_h)
-
-    def _create_type_badge(self, item_data, module_name=None):
-        supports_types = False
-        module_key = (module_name or "").strip().lower()
-        if module_key in ("task", "tasks"):
-            supports_types = True
-        elif module_key:
-            supports = ModuleManager().getModuleSupports(module_key)
-            if supports:
-                supports_types = bool(supports[0])
-
-        type_info = DataDisplayExtractors.extract_type(item_data)
-        name = (type_info.name or "").strip() or "-"
-        if name == "-" and not supports_types:
-            return None
-
-        badge = ElidedLabel(name)
-        badge.setObjectName("TypeInlineLabel")
-        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        badge.setToolTip(name)
-        badge.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        badge.setMinimumWidth(60)
-        badge.setMaximumWidth(160)
-        return badge
