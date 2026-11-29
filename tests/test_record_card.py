@@ -152,6 +152,8 @@ class RecordCardTest(unittest.TestCase):
                 with self.subTest(module=module, width=width):
                     self.resize(card, width)
                     self.assertLessEqual(card.minimumSizeHint().width(), width)
+                    if width == 300:  # room to spare: other systems' fonts are wider (CI, 2026-11-29)
+                        self.assertLessEqual(card.minimumSizeHint().width(), 270)
 
     def test_the_date_says_how_late_it_is_and_is_short_when_narrow(self) -> None:
         card = self.card()

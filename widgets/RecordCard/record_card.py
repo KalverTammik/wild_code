@@ -225,11 +225,10 @@ class RecordCard(QFrame):
         center = Qt.AlignmentFlag.AlignVCenter
         if rules.contacts == "tiles":
             _put(self._people_row, self.contact_tiles, 1, center)
-        elif rules.contacts == "avatars":  # a line of their own: beside the buttons they would not fit
-            _put(self._people_row, self.contact_initials, 0, center)
+        else:  # initials or a count, on a line of their own: beside the buttons they would not fit
+            _put(self._people_row, self.contact_initials if rules.contacts == "avatars" else self.contact_count,
+                 0, center)
             self._people_row.addStretch(1)
-        else:
-            _put(self._foot_row, self.contact_count, 0, center)
         if rules.type_shown:
             _put(self._foot_row, self.type_chip, 0, center)
         spread = rules.tags == "show" and self.tags_view is not None
