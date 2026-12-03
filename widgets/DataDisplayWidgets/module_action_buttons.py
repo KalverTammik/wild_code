@@ -71,14 +71,23 @@ def show_items_on_map(module_name: Optional[str], item_id: Optional[str]) -> Non
     if numbers:
         layer = PropertiesSelectors.show_connected_properties_on_map(numbers, module=module_name)
         found = _selected_cadastral_numbers(layer)
-    if not ModuleItemFocusService.focus_item_on_map(module_name, item_id)             and ModuleItemFocusService.geospatial_layer_missing(module_name):
-        lang = LanguageManager()
-        ModernMessageDialog.show_warning(
-            lang.translate(TranslationKeys.WARNING),
-            lang.translate(TranslationKeys.PROJECT_GEOSPATIAL_LAYER_MISSING).format(layer=GEOSPATIAL_PROJECT_LAYER_NAME),
-        )
+    if not ModuleItemFocusService.focus_item_on_map(module_name, item_id):
+        _warn_about_geospatial_layer(module_name)
     # The button shows properties only for a record that has links, so an empty list is a failed read.
     _warn_about_missing_properties(numbers, found)
+
+
+def _warn_about_geospatial_layer(module_name: Optional[str]) -> None:
+    """In Geospatial mode a project that cannot be shown may lack its layer, or have two of that name."""
+    key = {
+        ModuleItemFocusService.LAYER_MISSING: TranslationKeys.PROJECT_GEOSPATIAL_LAYER_MISSING,
+        ModuleItemFocusService.LAYER_AMBIGUOUS: TranslationKeys.PROJECT_GEOSPATIAL_LAYER_AMBIGUOUS,
+    }.get(ModuleItemFocusService.geospatial_layer_problem(module_name))
+    if key is None:
+        return
+    lang = LanguageManager()
+    ModernMessageDialog.show_warning(
+        lang.translate(TranslationKeys.WARNING), lang.translate(key).format(layer=GEOSPATIAL_PROJECT_LAYER_NAME))
 
 
 def _selected_cadastral_numbers(layer) -> set[str]:

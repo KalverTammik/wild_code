@@ -502,6 +502,7 @@ class TranslationKeys:
     PROJECT_PREVIEW_SAVE_FAILED = "project_preview_save_failed"
     PROJECT_LAYER_MISSING = "project_layer_missing"
     PROJECT_GEOSPATIAL_LAYER_MISSING = "project_geospatial_layer_missing"
+    PROJECT_GEOSPATIAL_LAYER_AMBIGUOUS = "project_geospatial_layer_ambiguous"
     PROJECT_GEOSPATIAL_NOTICE_TITLE = "project_geospatial_notice_title"
     PROJECT_GEOSPATIAL_NOTICE = "project_geospatial_notice"
     PROJECT_LAYER_INVALID_GEOMETRY = "project_layer_invalid_geometry"

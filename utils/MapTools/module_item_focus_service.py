@@ -13,6 +13,9 @@ from .MapHelpers import MapHelpers
 
 
 class ModuleItemFocusService:
+    LAYER_MISSING = "missing"
+    LAYER_AMBIGUOUS = "ambiguous"
+
     @staticmethod
     def layer_id_field_candidates(module_name: Optional[str]) -> tuple[str, ...]:
         normalized = str(module_name or "").strip().lower()
@@ -43,14 +46,19 @@ class ModuleItemFocusService:
         return normalized in {Module.PROJECT.value, Module.WORKS.value, Module.ASBUILT.value, Module.EASEMENT.value}
 
     @classmethod
-    def geospatial_layer_missing(cls, module_name: Optional[str]) -> bool:
-        """True when Geospatial mode finds a module's layer by name and the project has no such layer."""
+    def geospatial_layer_problem(cls, module_name: Optional[str]) -> Optional[str]:
+        """Why Geospatial mode cannot find a module's layer by its name: LAYER_MISSING, LAYER_AMBIGUOUS, or None."""
         normalized = str(module_name or "").strip().lower()
         settings = SettingsService()
         if normalized != Module.PROJECT.value or settings.geospatial_setup_mode() != SETUP_MODE_GEOSPATIAL:
-            return False
-        layers = MapHelpers.layers_by_identifier(settings.effective_main_layer_name(normalized))
-        return not any(isinstance(layer, QgsVectorLayer) and layer.isValid() for layer in layers)
+            return None
+        layers = [
+            layer for layer in MapHelpers.layers_by_identifier(settings.effective_main_layer_name(normalized))
+            if isinstance(layer, QgsVectorLayer) and layer.isValid()
+        ]
+        if not layers:
+            return cls.LAYER_MISSING
+        return cls.LAYER_AMBIGUOUS if len(layers) > 1 else None
 
     @classmethod
     def focus_item_on_map(cls, module_name: Optional[str], item_id: Optional[str]) -> bool:

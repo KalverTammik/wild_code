@@ -193,20 +193,36 @@ class MissingGeospatialLayerTest(unittest.TestCase):
 
         self.assertNotEqual(dialogs.show_warning.call_args.args[1], self.text)
 
-    def test_a_layer_name_that_fits_two_layers_is_not_guessed_and_is_not_called_missing(self) -> None:
+    def two_layers_of_that_name(self) -> None:
         for _ in range(2):
             layer = _layer("kavitro_id", "42")
             layer.setName(GEOSPATIAL_PROJECT_LAYER_NAME)
             QgsProject.instance().addMapLayer(layer)
+
+    def test_a_layer_name_that_fits_two_layers_is_not_guessed_and_is_not_called_missing(self) -> None:
+        self.two_layers_of_that_name()
         with patch.object(focus_module, "SettingsService", return_value=_Store("geospatial")):
-            self.assertFalse(ModuleItemFocusService.geospatial_layer_missing(PROJECT))
+            self.assertEqual(ModuleItemFocusService.geospatial_layer_problem(PROJECT), ModuleItemFocusService.LAYER_AMBIGUOUS)
             self.assertFalse(ModuleItemFocusService.focus_item_on_map(PROJECT, "42"))
+
+    def test_two_layers_of_that_name_are_explained_to_the_user(self) -> None:
+        self.two_layers_of_that_name()
+        text = LanguageManager().translate(TranslationKeys.PROJECT_GEOSPATIAL_LAYER_AMBIGUOUS).format(
+            layer=GEOSPATIAL_PROJECT_LAYER_NAME)
+        dialogs, warned = Mock(), []
+        with patch.object(base_module, "SettingsService", return_value=_Store("geospatial")):
+            self.assertIsNone(ProjectsLayerService.resolve_main_layer(dialogs=dialogs))
+        self.assertEqual(dialogs.show_warning.call_args.args[1], text)
+        with patch.object(focus_module, "SettingsService", return_value=_Store("geospatial")),                 patch.object(buttons_module.APIModuleActions, "get_module_item_connected_properties", return_value=[]),                 patch.object(buttons_module.ModernMessageDialog, "show_warning",
+                             side_effect=lambda title, message, **kw: warned.append(message)):
+            buttons_module.show_items_on_map(PROJECT, "42")
+        self.assertIn(text, warned)
 
     def test_the_map_button_tells_when_neither_the_project_nor_its_layer_is_there(self) -> None:
         warned = []
         with patch.object(focus_module, "SettingsService", return_value=_Store("geospatial")):
-            self.assertTrue(ModuleItemFocusService.geospatial_layer_missing(PROJECT))
-            self.assertFalse(ModuleItemFocusService.geospatial_layer_missing("works"))
+            self.assertEqual(ModuleItemFocusService.geospatial_layer_problem(PROJECT), ModuleItemFocusService.LAYER_MISSING)
+            self.assertIsNone(ModuleItemFocusService.geospatial_layer_problem("works"))
             with patch.object(buttons_module.APIModuleActions, "get_module_item_connected_properties", return_value=[]),                     patch.object(buttons_module.ModernMessageDialog, "show_warning",
                                  side_effect=lambda title, text, **kw: warned.append(text)):
                 buttons_module.show_items_on_map(PROJECT, "42")
@@ -218,7 +234,7 @@ class MissingGeospatialLayerTest(unittest.TestCase):
         layer.setName(GEOSPATIAL_PROJECT_LAYER_NAME)
         QgsProject.instance().addMapLayer(layer)
         with patch.object(focus_module, "SettingsService", return_value=_Store("geospatial")):
-            self.assertFalse(ModuleItemFocusService.geospatial_layer_missing(PROJECT))
+            self.assertIsNone(ModuleItemFocusService.geospatial_layer_problem(PROJECT))
 
 
 class ProjectMenuTest(unittest.TestCase):

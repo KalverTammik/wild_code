@@ -834,6 +834,7 @@ TRANSLATIONS = {
         ,TranslationKeys.PROJECT_PREVIEW_SAVE_FAILED: "Project area for {item_id} could not be saved. Details: {error}"
         ,TranslationKeys.PROJECT_LAYER_MISSING: "Projects layer is not configured or is missing from the project. Please configure the Projects main layer in Settings first."
         ,TranslationKeys.PROJECT_GEOSPATIAL_LAYER_MISSING: "In Geospatial mode the projects layer is found by the name \"{layer}\", but there is no such layer in the QGIS project. You can order the projects layer setup from Geospatial: contact your Geospatial administrator."
+        ,TranslationKeys.PROJECT_GEOSPATIAL_LAYER_AMBIGUOUS: "The QGIS project has several layers named \"{layer}\", so the project area cannot be found. Keep one of them or rename the others."
         ,TranslationKeys.PROJECT_GEOSPATIAL_NOTICE_TITLE: "The projects layer comes from Geospatial"
         ,TranslationKeys.PROJECT_GEOSPATIAL_NOTICE: "In Geospatial mode the plugin finds the projects layer by the name \"{layer}\" and recognises a project by the field \"{field}\". The plugin does not create or edit this layer. If the layer is not in the QGIS project, order its setup from Geospatial: contact your Geospatial administrator."
         ,TranslationKeys.PROJECT_LAYER_INVALID_GEOMETRY: "Projects layer must use polygon geometry for area drawing."

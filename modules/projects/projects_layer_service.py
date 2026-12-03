@@ -73,6 +73,13 @@ class ProjectsLayerService(AttachableLayerServiceBase):
     ID_FIELD_CANDIDATES = (FIELD_EXTERNAL_ID,)
 
     @classmethod
+    def _layer_ambiguous_text(cls, lang, settings) -> str:
+        if settings.geospatial_setup_mode() == SETUP_MODE_GEOSPATIAL:
+            return lang.translate(TranslationKeys.PROJECT_GEOSPATIAL_LAYER_AMBIGUOUS).format(
+                layer=GEOSPATIAL_PROJECT_LAYER_NAME)
+        return super()._layer_ambiguous_text(lang, settings)
+
+    @classmethod
     def _layer_missing_text(cls, lang, settings) -> str:
         if settings.geospatial_setup_mode() == SETUP_MODE_GEOSPATIAL:
             return lang.translate(TranslationKeys.PROJECT_GEOSPATIAL_LAYER_MISSING).format(layer=GEOSPATIAL_PROJECT_LAYER_NAME)

@@ -588,7 +588,7 @@ class ModuleLayerServiceBase:
             if dialogs is not None:
                 dialogs.show_warning(
                     lang.translate(TranslationKeys.ERROR),
-                    lang.translate(cls.LAYER_AMBIGUOUS_KEY),
+                    cls._layer_ambiguous_text(lang, settings),
                 )
             return None
 
@@ -622,6 +622,11 @@ class ModuleLayerServiceBase:
             return None
 
         return layer if cls._main_layer_is_ready(layer, lang=lang, dialogs=dialogs) else None
+
+    @classmethod
+    def _layer_ambiguous_text(cls, lang, settings) -> str:
+        """What the user is told when the layer name fits several layers; a module may explain its own setup."""
+        return lang.translate(cls.LAYER_AMBIGUOUS_KEY)
 
     @classmethod
     def _layer_missing_text(cls, lang, settings) -> str:
