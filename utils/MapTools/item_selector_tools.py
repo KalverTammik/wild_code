@@ -1,12 +1,9 @@
 
 
 from time import perf_counter
-try:
-    from qgis.PyQt import sip
-except ImportError:
-    sip = None
 
 from ..settings_service import SettingsService
+from ..qt_objects import is_usable_layer
 from ...constants.cadastral_fields import Katastriyksus
 from ...constants.layer_constants import IMPORT_PROPERTY_TAG
 
@@ -18,33 +15,6 @@ from ...Logs.python_fail_logger import PythonFailLogger
 
 class PropertiesSelectors:
     @staticmethod
-    def _is_layer_valid(layer) -> bool:
-        if layer is None:
-            return False
-        if sip:
-            try:
-                if sip.isdeleted(layer):
-                    return False
-            except Exception as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module=Module.PROPERTY.value,
-                    event="property_layer_sip_check_failed",
-                )
-                return False
-        try:
-            if not layer.isValid():
-                return False
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_layer_valid_check_failed",
-            )
-            return False
-        return True
-
-    @staticmethod
     def _resolve_property_layer(*, module=None, use_shp: bool = False):
         if use_shp:
             return MapHelpers.get_layer_by_tag(IMPORT_PROPERTY_TAG)
@@ -55,15 +25,9 @@ class PropertiesSelectors:
         return layer
 
     @staticmethod
-    def show_connected_properties_on_map(values, module=None, use_shp: bool=False) -> None:
-        """Goal: select and zoom cadastral features;
-        values: List[str], layer_type: str;
-        Returns: None."""
-
-        if module is None:
-            module = Module.PROPERTY.value
-
-        layer = PropertiesSelectors._resolve_property_layer(module=module, use_shp=use_shp)
+    def show_connected_properties_on_map(values, module=None, use_shp: bool = False):
+        """Select and zoom the cadastral features with these numbers; returns the layer, or None when nothing was shown."""
+        layer = PropertiesSelectors._resolve_property_layer(module=module or Module.PROPERTY.value, use_shp=use_shp)
 
         if not layer:
             PythonFailLogger.log(
@@ -72,98 +36,57 @@ class PropertiesSelectors:
                 message="Layer not found in show_connected_properties_on_map",
                 extra={"module": module or Module.PROPERTY.value},
             )
-            return
+            return None
 
-        if not PropertiesSelectors._is_layer_valid(layer):
+        if not is_usable_layer(layer):
             PythonFailLogger.log(
                 "property_layer_invalid",
                 module=Module.PROPERTY.value,
                 message="Layer invalid in show_connected_properties_on_map",
             )
-            return
+            return None
 
-        try:
-            features = MapHelpers.find_features_by_fields_and_values(layer, Katastriyksus.tunnus, values)
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_layer_access_error",
-            )
-            return layer
-        feature_ids = [feature.id() for feature in features]
-        if not feature_ids:
+        features = MapHelpers.find_features_by_fields_and_values(layer, Katastriyksus.tunnus, values)
+        if not features:
             PythonFailLogger.log(
                 "property_feature_not_found",
                 module=Module.PROPERTY.value,
                 extra={
                     "layer_name": layer.name(),
                     "layer_id": layer.id(),
-                    "cadastral": ",".join([str(v) for v in (values or [])]),
+                    "cadastral": ",".join(str(v) for v in (values or [])),
                 },
             )
             return None
 
-        try:
-            MapHelpers.ensure_layer_visible(layer, make_active=True)
-            layer.removeSelection()
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_layer_access_error",
-            )
-            return None
-
+        MapHelpers.ensure_layer_visible(layer, make_active=True)
         MapHelpers._zoom_to_features_in_layer(features, layer, select=True)
         return layer
 
     @staticmethod
-    def show_features_on_map(features, module=None, use_shp: bool=False) -> None:
+    def show_features_on_map(features, module=None, use_shp: bool = False):
         """Select and zoom to the given property features (the caller reads them from its table)."""
-
-        if module is None:
-            module = Module.PROPERTY.value
-
-        layer = PropertiesSelectors._resolve_property_layer(module=module, use_shp=use_shp)
-
+        layer = PropertiesSelectors._resolve_property_layer(module=module or Module.PROPERTY.value, use_shp=use_shp)
         if not layer:
-            return
+            return None
 
-
-        try:
-            started = perf_counter()
-            feature_ids = []
-            seen_ids = set()
-            for feature in features or []:
-                try:
-                    fid = int(feature.id())
-                except (AttributeError, TypeError, ValueError):  # feature-like payload without a numeric id()
-                    continue
-                if fid in seen_ids:
-                    continue
-                seen_ids.add(fid)
+        started = perf_counter()
+        feature_ids = []
+        for feature in features or []:
+            try:
+                fid = int(feature.id())
+            except (AttributeError, TypeError, ValueError):  # feature-like payload without a numeric id()
+                continue
+            if fid not in feature_ids:
                 feature_ids.append(fid)
-
-            if not feature_ids:
-                return layer
-
-            MapHelpers.ensure_layer_visible(layer, make_active=True)
-            MapHelpers.select_features_by_ids(layer, feature_ids, zoom=True)
-
-            PythonFailLogger.log(
-                "property_map_sync_from_table",
-                module=Module.PROPERTY.value,
-                extra={
-                    "selected": len(feature_ids),
-                    "ms": int((perf_counter() - started) * 1000),
-                },
-            )
+        if not feature_ids:
             return layer
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_layer_access_error",
-            )
-            return layer
+
+        MapHelpers.ensure_layer_visible(layer, make_active=True)
+        MapHelpers.select_features_by_ids(layer, feature_ids, zoom=True)
+        PythonFailLogger.log(
+            "property_map_sync_from_table",
+            module=Module.PROPERTY.value,
+            extra={"selected": len(feature_ids), "ms": int((perf_counter() - started) * 1000)},
+        )
+        return layer

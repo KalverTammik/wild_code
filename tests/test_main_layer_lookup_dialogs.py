@@ -33,7 +33,7 @@ MAP_HELPERS = sys.modules[ActiveLayersHelper.__module__]
 LOOKUP_CALLS = {"resolve_main_layer", "prepare_layer_for_draw", "resolve_main_property_layer"}
 # The same methods plus the hook the works service overrides; each must take `dialogs` and not `silent`.
 LOOKUP_DEFINITIONS = LOOKUP_CALLS | {"_main_layer_is_ready"}
-SKIPPED_TOP_LEVEL = {"tests", "tools", ".venv", "Temporary", "release_repo", "docs", ".git"}
+SKIPPED_TOP_LEVEL = {"tests", "tools", "dev_tools", ".venv", "Temporary", "release_repo", "docs", ".git"}
 SERVICE_FILES = (
     "utils/layers/module_layer_service_base.py",
     "modules/works/works_layer_service.py",

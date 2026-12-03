@@ -21,7 +21,7 @@ if os.environ.get("QGIS_PREFIX_PATH"):
 from qgis.core import QgsApplication
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QPointF, Qt
 from qgis.PyQt.QtGui import QFocusEvent, QMouseEvent
-from qgis.PyQt.QtWidgets import QFileDialog, QPushButton, QWidget
+from qgis.PyQt.QtWidgets import QFileDialog, QLabel, QPushButton, QWidget
 
 from Kavitro_dev.Logs.python_fail_logger import PythonFailLogger
 from Kavitro_dev.constants.button_props import ButtonVariant
@@ -359,6 +359,17 @@ class CardLayoutTest(unittest.TestCase):
         card.set_geospatial_mode_active(False)
         self.assertTrue(mapper.isHidden())
         self.assertFalse(temp.isHidden())
+
+    def test_projects_card_tells_geospatial_users_where_the_layer_comes_from(self):
+        card = self.build("project")
+        notice = card.findChild(QWidget, "ProjectsGeospatialNoticeGroup")
+        self.assertTrue(notice.isHidden())
+        card.set_geospatial_mode_active(True)
+        self.assertFalse(notice.isHidden())
+        self.assertIn("Geospatial administrator", " ".join(label.text() for label in notice.findChildren(QLabel)))
+        card.set_geospatial_mode_active(False)
+        self.assertTrue(notice.isHidden())
+        self.assertIsNone(self.build("works").findChild(QWidget, "ProjectsGeospatialNoticeGroup"))
 
     def test_mapper_button_opens_the_mapper_for_the_module(self):
         card = self.build("works")

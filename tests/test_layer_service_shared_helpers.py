@@ -21,6 +21,7 @@ from Kavitro_dev.modules.asbuilt.asbuilt_layer_service import AsBuiltLayerServic
 from Kavitro_dev.modules.easements.easement_layer_service import EasementLayerService
 from Kavitro_dev.modules.projects.projects_layer_service import ProjectsLayerService
 from Kavitro_dev.modules.works.works_layer_service import WorksLayerService
+from Kavitro_dev.utils.MapTools import MapHelpers as maphelpers_module
 from Kavitro_dev.utils.MapTools.MapHelpers import MapHelpers
 from Kavitro_dev.ui.messages_helper import ModernMessageDialog
 
@@ -273,11 +274,12 @@ class ResolveMainLayerTest(unittest.TestCase):
         """`quiet` passes no dialogs; the real dialog is stubbed so that a stray call could never open a window."""
         home = home_of(service.resolve_main_layer)
         dialogs = None if quiet else Mock()
-        with patch.object(service, "_configured_layers", return_value=matches) as configured, patch.object(
+        with patch.object(MapHelpers, "layers_by_identifier", return_value=matches) as configured, patch.object(
             home, "SettingsService"
         ) as settings, patch.object(ModernMessageDialog, "show_warning") as real_dialog, patch.object(
             home, "PythonFailLogger"
         ) as logger:
+            settings.return_value.effective_main_layer_name.return_value = identifier
             setting = settings.return_value.module_main_layer_name
             setting.side_effect = [identifier, save_error if save_error is not None else None]
             result = service.resolve_main_layer(dialogs=dialogs)
@@ -374,6 +376,7 @@ class WorksMainLayerChecksTest(unittest.TestCase):
             WorksLayerService, "resolve_task_id_field_name", return_value=id_field
         ), patch.object(WorksLayerService, "_prepare_required_fields", return_value=fields) as prepare:
             settings.return_value.module_main_layer_name.return_value = "layer-1"
+            settings.return_value.effective_main_layer_name.return_value = "layer-1"
             result = WorksLayerService.resolve_main_layer(dialogs=dialogs)
             real_dialog.assert_not_called()
             return result, layer, real_dialog if quiet else dialogs.show_warning, prepare
@@ -633,7 +636,7 @@ class ParseBackendDatetimeTest(unittest.TestCase):
         self.check("2026-03-04T07:06:07+02:00", expected)
 
 
-class ConfiguredLayersTest(unittest.TestCase):
+class LayersByIdentifierTest(unittest.TestCase):
     @staticmethod
     def named(name) -> Mock:
         layer = Mock()
@@ -641,51 +644,62 @@ class ConfiguredLayersTest(unittest.TestCase):
         return layer
 
     @staticmethod
-    def lookup(service, identifier, *, direct=None, layers=(), has_project=True):
-        home = home_of(service._configured_layers)
-        with patch.object(home, "MapHelpers") as helpers, patch.object(home, "QgsProject") as project_class:
-            helpers.find_layer_by_id.return_value = direct
-            project = Mock()
-            project.mapLayers.return_value = dict(enumerate(layers))
+    def lookup(identifier, *, direct=None, layers=(), has_project=True, unique=False):
+        project = Mock()
+        project.mapLayers.return_value = dict(enumerate(layers))
+        with patch.object(MapHelpers, "find_layer_by_id", return_value=direct) as by_id, patch.object(
+            maphelpers_module, "QgsProject"
+        ) as project_class:
             project_class.instance.return_value = project if has_project else None
-            return service._configured_layers(identifier), helpers
+            find = MapHelpers.resolve_unique_layer if unique else MapHelpers.layers_by_identifier
+            return find(identifier), by_id
 
     def test_blank_identifier_finds_nothing_without_searching(self) -> None:
-        for service in ALL_SERVICES:
-            for identifier in (None, "", "   "):
-                with self.subTest(service=service.__name__, identifier=identifier):
-                    found, helpers = self.lookup(service, identifier, layers=[self.named("")])
-                    self.assertEqual(found, [])
-                    helpers.find_layer_by_id.assert_not_called()
+        for identifier in (None, "", "   "):
+            with self.subTest(identifier=identifier):
+                found, by_id = self.lookup(identifier, layers=[self.named("")])
+                self.assertEqual(found, [])
+                by_id.assert_not_called()
 
     def test_layer_id_wins_over_names(self) -> None:
         direct = self.named("id match")
-        for service in ALL_SERVICES:
-            with self.subTest(service=service.__name__):
-                found, helpers = self.lookup(service, "  abc ", direct=direct, layers=[self.named("abc")])
-                self.assertEqual(found, [direct])
-                helpers.find_layer_by_id.assert_called_once_with("abc")
+
+        found, by_id = self.lookup("  abc ", direct=direct, layers=[self.named("abc")])
+
+        self.assertEqual(found, [direct])
+        by_id.assert_called_once_with("abc")
 
     def test_names_match_without_case_and_surrounding_spaces(self) -> None:
         first, second, other = self.named("Tööd"), self.named("  TÖÖD "), self.named("Muu")
-        for service in ALL_SERVICES:
-            with self.subTest(service=service.__name__):
-                found, _helpers = self.lookup(service, " TööD ", layers=[first, other, second])
-                self.assertEqual(found, [first, second])
+
+        self.assertEqual(self.lookup(" TööD ", layers=[first, other, second])[0], [first, second])
 
     def test_layer_that_cannot_report_its_name_is_skipped(self) -> None:
         broken, good = Mock(), self.named("Tööd")
         broken.name.side_effect = RuntimeError("deleted")
-        for service in ALL_SERVICES:
-            with self.subTest(service=service.__name__):
-                found, _helpers = self.lookup(service, "tööd", layers=[broken, good])
-                self.assertEqual(found, [good])
+
+        self.assertEqual(self.lookup("tööd", layers=[broken, good])[0], [good])
 
     def test_without_a_project_nothing_is_found(self) -> None:
-        for service in ALL_SERVICES:
-            with self.subTest(service=service.__name__):
-                found, _helpers = self.lookup(service, "tööd", has_project=False)
-                self.assertEqual(found, [])
+        self.assertEqual(self.lookup("tööd", has_project=False)[0], [])
+
+    def test_the_unique_lookup_refuses_a_name_that_fits_two_layers(self) -> None:
+        first, second = self.named("Tööd"), self.named("tööd")
+
+        with patch.object(maphelpers_module, "PythonFailLogger") as logger:
+            self.assertIsNone(self.lookup("Tööd", layers=[first, second], unique=True)[0])
+
+        self.assertEqual(logger.log.call_args.args[0], "layer_identifier_ambiguous")
+        self.assertIs(self.lookup("Tööd", layers=[first], unique=True)[0], first)
+        self.assertIsNone(self.lookup("Puudub", layers=[first], unique=True)[0])
+
+    def test_the_plain_lookup_takes_the_first_of_several(self) -> None:
+        first, second = self.named("Tööd"), self.named("tööd")
+        first.id.return_value = "a"
+
+        with patch.object(MapHelpers, "layers_by_identifier", return_value=[first, second]):
+            self.assertIs(MapHelpers.resolve_layer("Tööd"), first)
+            self.assertEqual(MapHelpers.resolve_layer_id("Tööd"), "a")
 
 
 class LayerTargetLabelTest(unittest.TestCase):
@@ -789,7 +803,7 @@ class FieldWriteTest(unittest.TestCase):
 
 
 class SharedHelpersStayInOnePlaceTest(unittest.TestCase):
-    SHARED = ("_configured_layers", "_feature_by_id", "_field_map", "_geometry_in_layer_crs", "_layer_target_label",
+    SHARED = ("_feature_by_id", "_field_map", "_geometry_in_layer_crs", "_layer_target_label",
               "_point_in_layer_crs", "_refresh_saved_layer", "_resolve_first_field_name", "_set_attr_if_present",
               "backend_geometry_payload_from_geometry", "coerce_field_value", "coerce_optional_int",
               "coerce_value_for_field", "current_username", "parse_number_text",

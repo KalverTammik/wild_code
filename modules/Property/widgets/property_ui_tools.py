@@ -1,13 +1,10 @@
 from typing import Optional
 
 from qgis.PyQt.QtCore import QThread
-try:
-    from qgis.PyQt import sip
-except ImportError:  # pragma: no cover - runtime availability depends on QGIS/PyQt packaging
-    sip = None
 from ..property_service import PropertyDataService
 from ....constants.cadastral_fields import Katastriyksus
 from ....utils.settings_service import SettingsService
+from ....utils.qt_objects import is_usable, is_usable_layer
 from ....python.api_client import APIClient
 from ....python.GraphQLQueryLoader import GraphQLQueryLoader
 from ....languages.language_manager import LanguageManager
@@ -48,53 +45,7 @@ class PropertyUITools:
         return self.lang_manager.translate(key)
 
     def _get_active_ui(self):
-        ui = self.property_ui
-        if not ui:
-            return None
-        if sip:
-            try:
-                if sip.isdeleted(ui):
-                    return None
-            except TypeError:  # not a sip wrapper
-                return None
-        return ui
-
-    def _is_layer_valid(self, layer) -> bool:
-        if layer is None:
-            return False
-        if sip:
-            try:
-                if sip.isdeleted(layer):
-                    return False
-            except Exception as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module=Module.PROPERTY.value,
-                    event="property_layer_sip_check_failed",
-                )
-                return False
-        try:
-            if not layer.isValid():
-                return False
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_layer_valid_check_failed",
-            )
-            return False
-        return True
-
-    def _is_widget_valid(self, widget) -> bool:
-        if widget is None:
-            return False
-        if sip:
-            try:
-                if sip.isdeleted(widget):
-                    return False
-            except TypeError:  # not a sip wrapper
-                return False
-        return True
+        return self.property_ui if is_usable(self.property_ui) else None
 
     def _emit_ui_signal(self, signal_name: str):
         ui = self._get_active_ui()
@@ -198,7 +149,7 @@ class PropertyUITools:
         if not ui:
             return
 
-        if not self._is_layer_valid(active_layer):
+        if not is_usable_layer(active_layer):
             PythonFailLogger.log(
                 "property_layer_invalid",
                 module=Module.PROPERTY.value,
@@ -438,7 +389,7 @@ class PropertyUITools:
         active_layer = PropertiesSelectors.show_connected_properties_on_map([cadastral_number], Module.PROPERTY.value)
 
         if active_layer:
-            if self._is_layer_valid(active_layer):
+            if is_usable_layer(active_layer):
                 selected = []
                 try:
                     selected = active_layer.selectedFeatures() or []
@@ -482,7 +433,7 @@ class PropertyUITools:
     def _show_tree_message(self, message: str):
         ui = self._get_active_ui()
         tree_widget = ui.tree_section if ui else None
-        if self._is_widget_valid(tree_widget):
+        if is_usable(tree_widget):
             tree_widget.show_message(message)
 
     def _show_property_not_found_in_header(self) -> None:
@@ -491,7 +442,7 @@ class PropertyUITools:
             return
         try:
             if not all(
-                self._is_widget_valid(widget)
+                is_usable(widget)
                 for widget in (
                     ui.lbl_katastritunnus_value,
                     ui.lbl_kinnistu_value,
@@ -542,7 +493,7 @@ class PropertyUITools:
 
         ui = self._get_active_ui()
         tree_widget = ui.tree_section if ui else None
-        if not self._is_widget_valid(tree_widget):
+        if not is_usable(tree_widget):
             return
         entries = payload.get("entries", [])
         message = payload.get("message")
@@ -573,7 +524,7 @@ class PropertyUITools:
 
         ui = self._get_active_ui()
         tree_widget = ui.tree_section if ui else None
-        if not self._is_widget_valid(tree_widget):
+        if not is_usable(tree_widget):
             return
 
         error_text = user_message(error_message) or self._t(TranslationKeys.PROPERTY_CONNECTIONS_LOAD_FAILED_REASON)

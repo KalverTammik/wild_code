@@ -13,7 +13,7 @@ from ...constants.file_paths import QmlPaths
 from ...Logs.python_fail_logger import PythonFailLogger
 from ...constants.module_names import Module
 
-from ...engines.LayerCreationEngine import MailablGroupFolders
+from ...engines.LayerCreationEngine import MailablGroupFolders, get_layer_engine
 
 
 class LayerSchemas:
@@ -40,54 +40,42 @@ class LayerSchemas:
 
 
 
+def normalized_gpkg_path(gpkg_path: str) -> str:
+    """The absolute, comparable form of a GeoPackage path with the .gpkg extension; "" for no path."""
+    path = str(gpkg_path or "").strip()
+    if not path:
+        return ""
+    if os.path.splitext(path)[1].lower() != ".gpkg":
+        path = f"{path}.gpkg"
+    return os.path.normcase(os.path.abspath(path))
+
+
 class GPKGHelpers:
     @staticmethod
-    def gpkg_layer_names(gpkg_path: str) -> Optional[list[str]]:
-        """Names of the layers in the file; None when it cannot be read."""
-        normalized_path = os.path.abspath(str(gpkg_path or "").strip())
-        if not normalized_path or not os.path.exists(normalized_path):
+    def _read_layer_names(gpkg_path: str, failure_event: str) -> Optional[list[str]]:
+        """Names of the layers in the file; [] when there is no file, None (logged) when it cannot be read."""
+        if not str(gpkg_path or "").strip() or not os.path.exists(gpkg_path):
             return []
+        path = os.path.abspath(gpkg_path)
         try:
-            ds = ogr.Open(normalized_path, 0)  # read-only
+            ds = ogr.Open(path, 0)  # read-only
             if not ds:
                 return None
             return [ds.GetLayerByIndex(i).GetName() for i in range(ds.GetLayerCount())]
-        except (RuntimeError, OSError, AttributeError) as exc:
-            PythonFailLogger.log_exception(exc, module="layers", event="gpkg_layer_names_failed",
-                                           extra={"path": normalized_path})
+        except (RuntimeError, OSError, AttributeError) as exc:  # GDAL error, or GetLayerByIndex() returned None
+            PythonFailLogger.log_exception(exc, module="layers", event=failure_event, extra={"path": path})
             return None
 
     @staticmethod
+    def gpkg_layer_names(gpkg_path: str) -> Optional[list[str]]:
+        """Names of the layers in the file; None when it cannot be read."""
+        return GPKGHelpers._read_layer_names(gpkg_path, "gpkg_layer_names_failed")
+
+    @staticmethod
     def gpkg_layer_exists(gpkg_path: str, layer_name: str) -> bool:
-        normalized_path = os.path.abspath(str(gpkg_path or "").strip())
-        if not normalized_path or not os.path.exists(normalized_path):
-            return False
+        """An unreadable or locked file is reported as "layer missing", so callers go on to create it."""
+        return layer_name in (GPKGHelpers._read_layer_names(gpkg_path, "gpkg_layer_exists_check_failed") or [])
 
-        try:
-            ds = ogr.Open(normalized_path, 0)  # read-only
-        except (RuntimeError, OSError) as exc:
-            # An unreadable or locked file is reported as "layer missing", so callers go on to create it.
-            PythonFailLogger.log_exception(
-                exc,
-                module="layers",
-                event="gpkg_layer_exists_check_failed",
-                extra={"path": normalized_path},
-            )
-            return False
-
-        if not ds:
-            return False
-
-        try:
-            return layer_name in [ds.GetLayerByIndex(i).GetName() for i in range(ds.GetLayerCount())]
-        except (RuntimeError, AttributeError) as exc:  # GDAL error, or GetLayerByIndex() returned None
-            PythonFailLogger.log_exception(
-                exc,
-                module="layers",
-                event="gpkg_layer_exists_check_failed",
-                extra={"path": normalized_path},
-            )
-            return False
     @staticmethod
     def load_layer_from_gpkg(gpkg_path: str, layer_name: str, group_name: str = "") -> Optional[QgsVectorLayer]:
         """
@@ -103,13 +91,12 @@ class GPKGHelpers:
         QgsProject.instance().addMapLayer(layer, False)
 
         if group_name:
-            root = QgsProject.instance().layerTreeRoot()
-            group = root.findGroup(group_name) or root.addGroup(group_name)
-            group.addLayer(layer)  # ✅ This is safe
+            get_layer_engine().group_for(group_name).addLayer(layer)
         else:
             QgsProject.instance().layerTreeRoot().insertLayer(0, layer)
 
         return layer
+
     @staticmethod
     def delete_layer_from_gpkg(gpkg_path: str, layer_name: str) -> bool:
         """
@@ -127,14 +114,14 @@ class GPKGHelpers:
             PythonFailLogger.log("gpkg_file_missing", module=Module.PROPERTY.value, extra={"layer": layer_name})
             return False
 
-        # 🧹 First: remove from project if loaded
-        project_layers = QgsProject.instance().mapLayersByName(layer_name)
-        if project_layers:
-            for lyr in project_layers:
-                QgsProject.instance().removeMapLayer(lyr.id())
+        get_layer_engine().remove_layers(lambda layer: layer.name() == layer_name)
 
-        # 🧹 Then: remove from GeoPackage
-        ds = ogr.Open(gpkg_path, update=1)
+        try:
+            ds = ogr.Open(gpkg_path, update=1)  # None, or an error with GDAL's exceptions on (the 4.0 default)
+        except RuntimeError as exc:
+            PythonFailLogger.log_exception(exc, module=Module.PROPERTY.value, event="gpkg_open_failed",
+                                           extra={"layer": layer_name})
+            return False
         if not ds:
             PythonFailLogger.log("gpkg_open_failed", module=Module.PROPERTY.value, extra={"layer": layer_name})
             return False
@@ -156,6 +143,8 @@ class GPKGHelpers:
         except Exception as e:
             PythonFailLogger.log_exception(e, module=Module.PROPERTY.value, event="gpkg_layer_delete_failed")
             return False
+        finally:
+            ds = None  # GDAL closes (and unlocks) the file only when the last reference goes
 
     @staticmethod
     def create_empty_gpkg_layer(
@@ -192,15 +181,10 @@ class GPKGHelpers:
         options.driverName = "GPKG"
         options.layerName = layer_name
         options.fileEncoding = encoding
-        create_or_overwrite_file = getattr(
-            QgsVectorFileWriter,
-            "CreateOrOverwriteFile",
-            QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer,
-        )
+        actions = QgsVectorFileWriter.ActionOnExistingFile
         options.actionOnExistingFile = (
-            QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
-            if os.path.exists(normalized_path) and not overwrite
-            else create_or_overwrite_file
+            actions.CreateOrOverwriteLayer if os.path.exists(normalized_path) and not overwrite
+            else actions.CreateOrOverwriteFile
         )
         transform_context = QgsProject.instance().transformContext()
 

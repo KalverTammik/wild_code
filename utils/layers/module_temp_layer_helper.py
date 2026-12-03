@@ -7,10 +7,10 @@ from typing import Optional
 from qgis.core import QgsFields, QgsProject, QgsVectorLayer, QgsWkbTypes
 
 from ..settings_service import SettingsService
-from ...engines.LayerCreationEngine import MailablGroupFolders
+from ...engines.LayerCreationEngine import MailablGroupFolders, get_layer_engine
 from ...Logs.python_fail_logger import PythonFailLogger
 from ..MapTools.MapHelpers import MapHelpers
-from ..property.ArchiveLayerHandler import GPKGHelpers
+from ..property.ArchiveLayerHandler import GPKGHelpers, normalized_gpkg_path
 from ...constants.module_names import Module
 from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
@@ -46,41 +46,30 @@ class ModuleTempLayerHelper:
         ).strip(" ._") or cls.DEFAULT_LAYER_NAME
         return os.path.join(base_dir, f"{safe_name}.gpkg")
 
-    @staticmethod
-    def _normalize_gpkg_path(gpkg_path: str) -> str:
-        path = str(gpkg_path or "").strip()
-        if not path:
-            return ""
-
-        if os.path.splitext(path)[1].lower() != ".gpkg":
-            path = f"{path}.gpkg"
-
-        return os.path.normcase(os.path.abspath(path))
-
     @classmethod
     def _find_loaded_layer(cls, layer_name: str, gpkg_path: str) -> Optional[QgsVectorLayer]:
-        normalized_path = cls._normalize_gpkg_path(gpkg_path)
+        normalized_path = normalized_gpkg_path(gpkg_path)
         if not normalized_path:
             return None
 
         for layer in QgsProject.instance().mapLayersByName(layer_name):
             if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
                 continue
-            if cls._normalize_gpkg_path(cls.gpkg_path_for_layer(layer)) == normalized_path:
+            if normalized_gpkg_path(cls.gpkg_path_for_layer(layer)) == normalized_path:
                 return layer
         return None
 
     @classmethod
     def loaded_layer_names_for_gpkg(cls, gpkg_path: str) -> list[str]:
         """Names of the project layers read from this file: an overwrite takes them out of the project."""
-        normalized_path = cls._normalize_gpkg_path(gpkg_path)
+        normalized_path = normalized_gpkg_path(gpkg_path)
         if not normalized_path:
             return []
         return sorted(
             layer.name()
             for layer in QgsProject.instance().mapLayers().values()
             if isinstance(layer, QgsVectorLayer) and layer.isValid()
-            and cls._normalize_gpkg_path(cls.gpkg_path_for_layer(layer)) == normalized_path
+            and normalized_gpkg_path(cls.gpkg_path_for_layer(layer)) == normalized_path
         )
 
     @staticmethod
@@ -106,17 +95,13 @@ class ModuleTempLayerHelper:
 
     @classmethod
     def _remove_loaded_layers_for_gpkg(cls, gpkg_path: str) -> None:
-        normalized_path = cls._normalize_gpkg_path(gpkg_path)
+        normalized_path = normalized_gpkg_path(gpkg_path)
         if not normalized_path:
             return
 
-        project = QgsProject.instance()
-        for layer in list(project.mapLayers().values()):
-            if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
-                continue
-            layer_path = cls._normalize_gpkg_path(cls.gpkg_path_for_layer(layer))
-            if layer_path == normalized_path:
-                project.removeMapLayer(layer.id())
+        get_layer_engine().remove_layers(
+            lambda layer: isinstance(layer, QgsVectorLayer) and layer.isValid()
+            and normalized_gpkg_path(cls.gpkg_path_for_layer(layer)) == normalized_path)
 
     @classmethod
     def resolve_reference_layer(cls, preferred_layer: Optional[QgsVectorLayer] = None) -> Optional[QgsVectorLayer]:
@@ -175,7 +160,7 @@ class ModuleTempLayerHelper:
         if not isinstance(reference_layer, QgsVectorLayer) or not reference_layer.isValid():
             return None, LanguageManager().translate(TranslationKeys.LAYER_TEMP_REFERENCE_INVALID)
 
-        target_gpkg_path = cls._normalize_gpkg_path(
+        target_gpkg_path = normalized_gpkg_path(
             gpkg_path or cls.gpkg_path_for_layer(reference_layer)
         )
         if not target_gpkg_path:

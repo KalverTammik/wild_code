@@ -23,6 +23,7 @@ from ....widgets.ProgressDialogModern import ProgressDialogModern
 from ....languages.translation_keys import TranslationKeys
 from ....languages.language_manager import LanguageManager
 from ....constants.module_names import Module
+from ....constants.settings_keys import SETUP_MODE_GEOSPATIAL
 from ....ui.messages_helper import ModernMessageDialog
 from ....utils.property.property_search_field_service import PropertySearchFieldService
 from ....Logs.python_fail_logger import PythonFailLogger
@@ -53,7 +54,7 @@ class PropertyManagementUI(SettingsBaseCard):
         }
         self._layer_signals_connected = False
         self._has_shown_once = False
-        self._geospatial_mode_active = SettingsService().geospatial_setup_mode() == "geospatial"
+        self._geospatial_mode_active = SettingsService().geospatial_setup_mode() == SETUP_MODE_GEOSPATIAL
 
         cw = self.content_widget()
         main_layout = QVBoxLayout(cw)

@@ -150,8 +150,8 @@ class SHPLayerLoader:
             extra={"result_type": type(memory_layer).__name__},
         )
 
-        memory_layer = self._resolve_import_result(memory_layer, layer_name)
-        if memory_layer is None:
+        # Only the engine's own answer counts: a layer found by name after a failure would be a half-copied one.
+        if memory_layer is None or not memory_layer.isValid():
             PythonFailLogger.log(
                 "shp_loader_memory_layer_missing",
                 module="property",
@@ -175,7 +175,8 @@ class SHPLayerLoader:
                 bootstrap_path,
             )
             if not bootstrap_result.ok:
-                self.engine.project.removeMapLayer(memory_layer.id())
+                doomed = memory_layer.id()
+                self.engine.remove_layers(lambda layer: layer.id() == doomed)
                 return SHPLoadResult(
                     SHPLoadStatus.FAILED,
                     error_title=self.lang_manager.translate(
@@ -279,25 +280,12 @@ class SHPLayerLoader:
         The add flow reads the import layer by its tag and takes the first match; with two
         tagged layers it could list the features of an older file. Returns the removed names.
         """
-        project = self.engine.project
         try:
             keep_id = keep_layer.id()
         except RuntimeError:
             return []
-        removed: list[str] = []
-        for layer in list(project.mapLayers().values()):
-            try:
-                if layer.id() == keep_id or not layer.customProperty(IMPORT_PROPERTY_TAG):
-                    continue
-                name = layer.name()
-                project.removeMapLayer(layer.id())
-                removed.append(name)
-            except Exception as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module="property",
-                    event="shp_loader_remove_previous_import_failed",
-                )
+        removed = self.engine.remove_layers(
+            lambda layer: layer.id() != keep_id and bool(layer.customProperty(IMPORT_PROPERTY_TAG)))
         if removed:
             PythonFailLogger.log(
                 "shp_loader_previous_import_removed",
@@ -305,14 +293,6 @@ class SHPLayerLoader:
                 extra={"layers": removed},
             )
         return removed
-
-    @staticmethod
-    def _resolve_import_result(memory_layer, layer_name: str):
-        # Only the engine's own answer counts: looking the layer up by name after a failure
-        # would find a half-copied layer and report it as the import.
-        if isinstance(memory_layer, QgsVectorLayer) and memory_layer.isValid():
-            return memory_layer
-        return None
 
     def _bootstrap_error_message(self, result: PropertyLayerBootstrapResult) -> str:
         if result.error_code == PropertyLayerBootstrapService.ERROR_MISSING_FIELDS:

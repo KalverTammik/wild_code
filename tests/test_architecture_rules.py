@@ -21,6 +21,9 @@ Rules (read with ast over every plugin source file outside tests/):
      `Qt.convertFromPlainText`, and a Qt enum member without its enum (`Qt.AlignLeft`).
      No Qt class defines `__new__`: a `__new__` singleton crashes PyQt 6.11 (stack overflow).
 
+  7. A layer leaves the project only through LayerCreationEngine.remove_layers: no other file calls
+     `removeMapLayer(` (one place that skips layers deleted meanwhile and returns what it removed).
+
 ALLOWED_SECTION_LISTS only shrinks: a listed place that is gone fails until its line is deleted.
 """
 import ast
@@ -351,6 +354,24 @@ class StatusFunctionRuleTest(unittest.TestCase):
             if PER_MODULE_STATUS_FUNCTION.match(qualified.rsplit(".", 1)[-1])
         ]
         self.assertEqual(found, [], "read and change a status through StatusActions.get_item_status / update_item_status")
+
+
+class LayerRemovalRuleTest(unittest.TestCase):
+    OWNER = "engines/LayerCreationEngine.py"
+
+    def test_layers_leave_the_project_only_through_the_engine(self) -> None:
+        found = [
+            (rel, node.lineno)
+            for rel, tree in plugin_sources() if rel != self.OWNER
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "removeMapLayer"
+        ]
+        self.assertEqual(found, [], "remove a layer with get_layer_engine().remove_layers(predicate)")
+
+    def test_the_engine_still_does_it(self) -> None:
+        owner = dict(plugin_sources())[self.OWNER]
+        self.assertTrue(any(
+            isinstance(node, ast.Attribute) and node.attr == "removeMapLayer" for node in ast.walk(owner)))
 
 
 if __name__ == "__main__":

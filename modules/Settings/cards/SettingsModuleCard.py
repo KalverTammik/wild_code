@@ -12,6 +12,7 @@ from .ModuleLabelsWidget import ModuleLabelsWidget
 from .SettingsPropertyManagement import PropertyManagementUI
 from ..GeospatialLayerMapperDialog import GeospatialLayerMapperDialog
 from ....utils.settings_logic import SettingsLogic
+from ....utils.qt_objects import is_usable
 from ..settings_layer_helper import SettingsLayerHelper
 from ....widgets.Filters.StatusFilterWidget import StatusFilterWidget
 from ....widgets.Filters.NotStartedStatusFilterWidget import NotStartedStatusFilterWidget
@@ -21,6 +22,7 @@ from ....widgets.layer_tree_picker import LayerTreePicker
 from ....constants.module_icons import ModuleIconPaths
 from ....utils.settings_service import SettingsService
 from ....constants.module_names import Module
+from ....constants.settings_keys import SETUP_MODE_GEOSPATIAL
 from ....utils.MapTools.MapHelpers import MapHelpers
 from ....languages.translation_keys import TranslationKeys
 from ....Logs.python_fail_logger import PythonFailLogger
@@ -67,6 +69,7 @@ class SettingsModuleCard(
         self._archive_picker: LayerTreePicker | None = None
         self._works_temp_group: QFrame | None = None
         self._geospatial_mapper_group: QFrame | None = None
+        self._projects_geospatial_notice_group: QFrame | None = None
         self._property_management_container: QFrame | None = None
         self._property_management_widget: PropertyManagementUI | None = None
         self._can_manage_properties = False
@@ -122,6 +125,8 @@ class SettingsModuleCard(
     def _apply_geospatial_visibility(self) -> None:
         if self._geospatial_mapper_group is not None:
             self._geospatial_mapper_group.setVisible(self._geospatial_mode_active)
+        if self._projects_geospatial_notice_group is not None:
+            self._projects_geospatial_notice_group.setVisible(self._geospatial_mode_active)
         if self.module_key == Module.WORKS.value and self._works_temp_group is not None:
             self._works_temp_group.setVisible(not self._geospatial_mode_active)
 
@@ -200,18 +205,8 @@ class SettingsModuleCard(
         self._pending_emit_scheduled = True
 
         def _flush():
-            try:
-                from qgis.PyQt import sip
-            except ImportError:
-                sip = None
-
             self._pending_emit_scheduled = False
-            if self._last_pending_state is None:
-                return
-            try:
-                if sip and sip.isdeleted(self):
-                    return
-            except TypeError:
+            if self._last_pending_state is None or not is_usable(self):
                 return
             if not self.isVisible():
                 return
@@ -221,7 +216,7 @@ class SettingsModuleCard(
 
     # --- Lifecycle hooks (SettingsUI) ---
     def on_settings_activate(self, snapshot=None):
-        self._geospatial_mode_active = SettingsService().geospatial_setup_mode() == "geospatial"
+        self._geospatial_mode_active = SettingsService().geospatial_setup_mode() == SETUP_MODE_GEOSPATIAL
         project = QgsProject.instance() if QgsProject else None
         if project is not None and not self._project_bound:
             SettingsLayerHelper.set_combo_project(self._layer_selector, project)

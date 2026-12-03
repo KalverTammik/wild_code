@@ -217,7 +217,6 @@ class LoaderClosesProgressWindowTest(unittest.TestCase):
         loader.engine.import_shapefile_to_memory_layer.side_effect = import_side_effect
         loader._get_shp_file_path = Mock(return_value="C:/data/source.shp")
         loader._choose_bootstrap_path = Mock(return_value=(False, ""))
-        loader._resolve_import_result = Mock(return_value=None)
         return loader
 
     @staticmethod
@@ -266,14 +265,17 @@ class LoaderClosesProgressWindowTest(unittest.TestCase):
             result = loader.load_shp_layer()
 
         self.assertEqual(result.status, SHPLoadStatus.CANCELLED)
-        loader._resolve_import_result.assert_not_called()
 
     def test_a_failed_import_is_not_replaced_by_a_layer_found_by_name(self):
         layer = QgsVectorLayer("Point?crs=EPSG:3301", "source_memory", "memory")
         QgsProject.instance().addMapLayer(layer)
         self.addCleanup(lambda: QgsProject.instance().removeMapLayer(layer.id()))
-        self.assertIsNone(SHPLayerLoader._resolve_import_result(None, "source"))
-        self.assertIs(SHPLayerLoader._resolve_import_result(layer, "source"), layer)
+        p1, p2, p3, p4 = self._patches()
+        with p1, p2, p3, p4:
+            result = self._loader(self._report_then(None)).load_shp_layer()
+
+        self.assertEqual(result.status, SHPLoadStatus.FAILED)
+        self.assertIn(layer.id(), QgsProject.instance().mapLayers())
 
     def test_engine_gets_the_progress_window_not_a_parent_widget(self):
         p1, p2, p3, p4 = self._patches()

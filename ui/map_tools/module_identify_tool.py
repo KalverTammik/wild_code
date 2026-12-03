@@ -213,8 +213,8 @@ class ModuleIdentifyToolController:
 
     @staticmethod
     def _resolve_module_layer(module_key: str) -> Optional[QgsVectorLayer]:
-        identifier = SettingsService().module_main_layer_name(module_key) or ""
-        layer = MapHelpers.resolve_layer(identifier)
+        identifier = SettingsService().effective_main_layer_name(module_key)
+        layer = MapHelpers.resolve_unique_layer(identifier)
         return layer if isinstance(layer, QgsVectorLayer) and layer.isValid() else None
 
     @classmethod

@@ -17,7 +17,7 @@ from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
 from ...utils.maa_amet.Maa_amet_field_comparer import MaaAmetFieldComparer
 from ...constants.module_names import Module
-from .ArchiveLayerHandler import ArchiveLayerHandler, GPKGHelpers
+from .ArchiveLayerHandler import ArchiveLayerHandler, GPKGHelpers, normalized_gpkg_path
 
 
 @dataclass(frozen=True)
@@ -68,7 +68,7 @@ class PropertyLayerBootstrapService:
         if validation_result is not None:
             return validation_result
 
-        normalized_path = cls._normalize_gpkg_path(gpkg_path)
+        normalized_path = normalized_gpkg_path(gpkg_path)
         if not normalized_path:
             return PropertyLayerBootstrapResult(
                 error_code=cls.ERROR_CREATE_MAIN,
@@ -156,10 +156,8 @@ class PropertyLayerBootstrapService:
                 extra={"path": normalized_path, "stage": error_code},
             )
             cls._restore_settings(settings, previous_main, previous_archive)
-            project = QgsProject.instance()
-            for layer in (archive_layer, main_layer):
-                if layer is not None:
-                    project.removeMapLayer(layer.id())
+            created_ids = {layer.id() for layer in (archive_layer, main_layer) if layer is not None}
+            get_layer_engine().remove_layers(lambda layer: layer.id() in created_ids)
             main_layer = None
             archive_layer = None
             gc.collect()
@@ -222,15 +220,6 @@ class PropertyLayerBootstrapService:
             if project.mapLayersByName(layer_name):
                 return layer_name
         return ""
-
-    @staticmethod
-    def _normalize_gpkg_path(gpkg_path: str) -> str:
-        path = str(gpkg_path or "").strip()
-        if not path:
-            return ""
-        if os.path.splitext(path)[1].lower() != ".gpkg":
-            path = f"{path}.gpkg"
-        return os.path.normcase(os.path.abspath(path))
 
     @classmethod
     def _apply_style(cls, layer: QgsVectorLayer, style_path: str) -> None:

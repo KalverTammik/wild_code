@@ -22,6 +22,7 @@ from ...languages.translation_keys import TranslationKeys
 from ...utils.MapTools.module_item_focus_service import ModuleItemFocusService
 from ...utils.MapTools.MapSelectionOrchestrator import MapSelectionOrchestrator
 from ...constants.cadastral_fields import Katastriyksus
+from ...constants.layer_constants import GEOSPATIAL_PROJECT_LAYER_NAME
 from ...utils.MapTools.MapHelpers import ActiveLayersHelper, MapHelpers
 from ...Logs.python_fail_logger import PythonFailLogger
 from ...utils.api_error_handling import user_message
@@ -70,7 +71,12 @@ def show_items_on_map(module_name: Optional[str], item_id: Optional[str]) -> Non
     if numbers:
         layer = PropertiesSelectors.show_connected_properties_on_map(numbers, module=module_name)
         found = _selected_cadastral_numbers(layer)
-    ModuleItemFocusService.focus_item_on_map(module_name, item_id)
+    if not ModuleItemFocusService.focus_item_on_map(module_name, item_id)             and ModuleItemFocusService.geospatial_layer_missing(module_name):
+        lang = LanguageManager()
+        ModernMessageDialog.show_warning(
+            lang.translate(TranslationKeys.WARNING),
+            lang.translate(TranslationKeys.PROJECT_GEOSPATIAL_LAYER_MISSING).format(layer=GEOSPATIAL_PROJECT_LAYER_NAME),
+        )
     # The button shows properties only for a record that has links, so an empty list is a failed read.
     _warn_about_missing_properties(numbers, found)
 

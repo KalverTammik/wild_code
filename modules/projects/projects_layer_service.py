@@ -13,6 +13,8 @@ from qgis.core import (
 
 from ...languages.translation_keys import TranslationKeys
 from ...utils.layers.module_layer_service_base import AttachableLayerServiceBase, FieldValueProblem, LayerEditTexts
+from ...constants.layer_constants import GEOSPATIAL_PROJECT_LAYER_NAME
+from ...constants.settings_keys import SETUP_MODE_GEOSPATIAL
 from ...constants.module_names import Module
 from ...Logs.python_fail_logger import PythonFailLogger
 
@@ -69,6 +71,12 @@ class ProjectsLayerService(AttachableLayerServiceBase):
         (FIELD_UPDATE_DATE, QMetaType.Type.QDateTime),
     )
     ID_FIELD_CANDIDATES = (FIELD_EXTERNAL_ID,)
+
+    @classmethod
+    def _layer_missing_text(cls, lang, settings) -> str:
+        if settings.geospatial_setup_mode() == SETUP_MODE_GEOSPATIAL:
+            return lang.translate(TranslationKeys.PROJECT_GEOSPATIAL_LAYER_MISSING).format(layer=GEOSPATIAL_PROJECT_LAYER_NAME)
+        return super()._layer_missing_text(lang, settings)
 
     @staticmethod
     def active_from_project(project: Optional[dict]):

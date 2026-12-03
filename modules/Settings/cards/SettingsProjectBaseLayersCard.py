@@ -30,6 +30,7 @@ from ....widgets.layer_tree_picker import LayerTreePicker
 from ....ui.theme_manager import ThemeManager
 from ....Logs.python_fail_logger import PythonFailLogger
 from ....constants.module_names import Module
+from ....constants.settings_keys import SETUP_MODE_GEOSPATIAL, SETUP_MODE_MANUAL
 
 
 class SettingsProjectBaseLayersCard(SettingsBaseCard):
@@ -41,8 +42,8 @@ class SettingsProjectBaseLayersCard(SettingsBaseCard):
     TYPE_FIELD_MAX_WIDTH = 360
     MAPPING_KIND_MAX_WIDTH = 420
     MAPPING_IDS_MAX_WIDTH = 140
-    SETUP_MODE_MANUAL = "manual"
-    SETUP_MODE_GEOSPATIAL = "geospatial"
+    SETUP_MODE_MANUAL = SETUP_MODE_MANUAL
+    SETUP_MODE_GEOSPATIAL = SETUP_MODE_GEOSPATIAL
 
     LAYER_KEY_TO_TRANSLATION = {
         ProjectBaseLayerKeys.WATERPIPES: TranslationKeys.SETTINGS_BASE_LAYER_WATERPIPES,

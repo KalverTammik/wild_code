@@ -19,6 +19,7 @@ from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import TranslationKeys
 from Kavitro_dev.modules.projects.projects_temp_layer_helper import ProjectsTempLayerHelper
 from Kavitro_dev.modules.works.works_temp_layer_helper import WorksTempLayerHelper
+from Kavitro_dev.utils.property.ArchiveLayerHandler import normalized_gpkg_path
 
 HELPERS = (ProjectsTempLayerHelper, WorksTempLayerHelper)
 # log module, log event prefix, geometry of a new layer
@@ -86,18 +87,18 @@ class PathTest(unittest.TestCase):
         for helper in HELPERS:
             for path in ("", None, "   "):
                 with self.subTest(helper=helper.__name__, path=path):
-                    self.assertEqual(helper._normalize_gpkg_path(path), "")
+                    self.assertEqual(normalized_gpkg_path(path), "")
 
     def test_extension_is_added_and_path_made_absolute(self) -> None:
         for helper in HELPERS:
             with self.subTest(helper=helper.__name__):
-                self.assertEqual(helper._normalize_gpkg_path("kaust/nimi"),
+                self.assertEqual(normalized_gpkg_path("kaust/nimi"),
                                  os.path.normcase(os.path.abspath("kaust/nimi.gpkg")))
 
     def test_existing_extension_is_kept_whatever_its_case(self) -> None:
         for helper in HELPERS:
             with self.subTest(helper=helper.__name__):
-                self.assertEqual(helper._normalize_gpkg_path("nimi.GPKG"),
+                self.assertEqual(normalized_gpkg_path("nimi.GPKG"),
                                  os.path.normcase(os.path.abspath("nimi.GPKG")))
 
     def test_layer_path_is_the_file_part_of_its_source(self) -> None:
@@ -151,15 +152,20 @@ class LoadedLayersTest(unittest.TestCase):
     def test_only_layers_of_that_file_are_removed(self) -> None:
         wanted, other = gpkg_layer(), gpkg_layer(os.path.join(os.sep, "mujal.gpkg"))
         for helper in HELPERS:
-            with self.subTest(helper=helper.__name__), self.project(helper, [other, object(), wanted]) as project:
+            with self.subTest(helper=helper.__name__), patch.object(
+                home_of(helper._remove_loaded_layers_for_gpkg), "get_layer_engine"
+            ) as engine:
                 helper._remove_loaded_layers_for_gpkg(GPKG)
-                project.instance.return_value.removeMapLayer.assert_called_once_with(wanted.id())
+                matches = engine.return_value.remove_layers.call_args.args[0]
+                self.assertEqual([matches(wanted), matches(other), matches(object())], [True, False, False])
 
     def test_blank_path_removes_nothing(self) -> None:
         for helper in HELPERS:
-            with self.subTest(helper=helper.__name__), self.project(helper, [gpkg_layer("C:/kihid/andmed.shp"), gpkg_layer()]) as project:
+            with self.subTest(helper=helper.__name__), patch.object(
+                home_of(helper._remove_loaded_layers_for_gpkg), "get_layer_engine"
+            ) as engine:
                 helper._remove_loaded_layers_for_gpkg("")
-                project.instance.return_value.removeMapLayer.assert_not_called()
+                engine.return_value.remove_layers.assert_not_called()
 
 
 class ReferenceLayerTest(unittest.TestCase):

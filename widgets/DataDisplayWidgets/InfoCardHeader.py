@@ -1,10 +1,7 @@
 """The record name on a card: one line, cut with "…" when the card is too narrow for it."""
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import QLabel, QSizePolicy
-try:
-    from qgis.PyQt import sip
-except ImportError:  # pragma: no cover - runtime availability depends on QGIS/PyQt packaging
-    sip = None
+from ...utils.qt_objects import is_deleted
 
 
 class ElidedLabel(QLabel):
@@ -43,7 +40,7 @@ class ElidedLabel(QLabel):
         self._schedule_elide()
 
     def _schedule_elide(self):
-        if self._is_deleted():
+        if is_deleted(self):
             return
         if self._is_eliding:
             return
@@ -55,14 +52,8 @@ class ElidedLabel(QLabel):
         self._pending_elide = True
         self._elide_timer.start(0)
 
-    def _is_deleted(self) -> bool:
-        try:
-            return bool(sip and sip.isdeleted(self))
-        except TypeError:  # not a sip wrapper
-            return False
-
     def _safe_elide(self):
-        if self._is_deleted():
+        if is_deleted(self):
             return
         try:
             self._elide()
@@ -74,7 +65,7 @@ class ElidedLabel(QLabel):
             self._pending_elide = False
         if self._is_eliding:
             return
-        if self._is_deleted():
+        if is_deleted(self):
             return
         if self.width() <= 0:
             return

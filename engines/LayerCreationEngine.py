@@ -14,6 +14,7 @@ import os
 from dataclasses import dataclass
 from typing import Callable, Optional
 from qgis.core import (
+    QgsMapLayer,
     QgsProject,
     QgsVectorLayer,
     QgsLayerTreeGroup,
@@ -68,6 +69,9 @@ class MailablGroupFolders:
     EXPORT = "Eksport"
     SYNC = "Sünkroonimine"
 
+    # The groups inside MAILABL_MAIN, in the order they are created.
+    SUBGROUPS = (NEW_PROPERTIES, SANDBOXING, IMPORT, SYNC, ARCHIVE)
+
 
 
 
@@ -79,31 +83,16 @@ class LayerCreationEngine:
     - Creating memory layers from templates
     - Managing layer groups
     - Persisting layers to GeoPackage
-    - Copying virtual layers for properties
+    - Creating import layers shaped like a template
     - Importing Shapefile data to memory layers with batch processing
     """
 
     def __init__(self):
-        """
-        Initialize the LayerCreationEngine.
-
-        Sets up project and layer tree references, and initializes language manager for translations.
-        """
         self.project = QgsProject.instance()
         self.layer_tree_root = self.project.layerTreeRoot()
-        from ..languages.language_manager import LanguageManager
-        self.lang_manager = LanguageManager()
 
     def get_or_create_group(self, group_name: str) -> QgsLayerTreeGroup:
-        """
-        Get existing group or create new one.
-
-        Args:
-            group_name: Name of the group to retrieve/create
-
-        Returns:
-            QgsLayerTreeGroup: The group object
-        """
+        """Get existing group or create new one."""
         # Try to find existing group
         existing_group = self.layer_tree_root.findGroup(group_name)
         if existing_group:
@@ -118,17 +107,36 @@ class LayerCreationEngine:
 
         return new_group
 
+    def group_for(self, group_name: str) -> QgsLayerTreeGroup:
+        """The group a layer of this name goes to: a Mailabl subgroup inside the main group, any other at the top.
+
+        The one place that decides it, so no layer lands in a loose top-level group beside a missing main group.
+        """
+        if group_name not in MailablGroupFolders.SUBGROUPS:
+            return self.get_or_create_group(group_name)
+        self.ensure_mailabl_structure_exists()
+        main_group = self.layer_tree_root.findGroup(MailablGroupFolders.MAILABL_MAIN)
+        return self.get_or_create_subgroup(main_group, group_name)
+
+    def remove_layers(self, matches: Callable[[QgsMapLayer], bool]) -> list[str]:
+        """The one way a layer leaves the project: remove every layer `matches` accepts, return their names.
+
+        A layer that was deleted while it was looked at is skipped and logged, not raised.
+        """
+        removed: list[str] = []
+        for layer in list(self.project.mapLayers().values()):
+            try:
+                if not matches(layer):
+                    continue
+                name = layer.name()
+                self.project.removeMapLayer(layer.id())
+                removed.append(name)
+            except RuntimeError as exc:  # the layer was already deleted
+                PythonFailLogger.log_exception(exc, module=Module.PROPERTY.value, event="layer_remove_skipped")
+        return removed
+
     def get_or_create_subgroup(self, parent_group: QgsLayerTreeGroup, subgroup_name: str) -> QgsLayerTreeGroup:
-        """
-        Get existing subgroup or create new one within a parent group.
-
-        Args:
-            parent_group: Parent group to create subgroup in
-            subgroup_name: Name of the subgroup to retrieve/create
-
-        Returns:
-            QgsLayerTreeGroup: The subgroup object
-        """
+        """Get existing subgroup or create new one within a parent group."""
         # Try to find existing subgroup
         existing_subgroup = parent_group.findGroup(subgroup_name)
         if existing_subgroup:
@@ -139,23 +147,12 @@ class LayerCreationEngine:
         return new_subgroup
 
     def initialize_mailabl_main_structure(self) -> bool:
-        """
-        Initialize the complete MailablMain group structure with all required subgroups.
-
-        Returns:
-            bool: True if successful
-        """
+        """Initialize the complete MailablMain group structure with all required subgroups."""
         # Get or create main group
         main_group = self.get_or_create_group(MailablGroupFolders.MAILABL_MAIN)
 
         # Define all required subgroups
-        subgroups = [
-            MailablGroupFolders.NEW_PROPERTIES,
-            MailablGroupFolders.SANDBOXING,
-            MailablGroupFolders.IMPORT,
-            MailablGroupFolders.SYNC,
-            MailablGroupFolders.ARCHIVE
-        ]
+        subgroups = MailablGroupFolders.SUBGROUPS
 
         # Create all subgroups
         for subgroup_name in subgroups:
@@ -164,24 +161,13 @@ class LayerCreationEngine:
         return True
 
     def ensure_mailabl_structure_exists(self) -> bool:
-        """
-        Ensure the complete Mailabl structure exists, creating it if necessary.
-
-        Returns:
-            bool: True if structure exists or was created successfully
-        """
+        """Ensure the complete Mailabl structure exists, creating it if necessary."""
         main_group = self.layer_tree_root.findGroup(MailablGroupFolders.MAILABL_MAIN)
         if not main_group:
             return self.initialize_mailabl_main_structure()
 
         # Check if all required subgroups exist
-        required_subgroups = [
-            MailablGroupFolders.NEW_PROPERTIES,
-            MailablGroupFolders.SANDBOXING,
-            MailablGroupFolders.IMPORT,
-            MailablGroupFolders.SYNC,
-            MailablGroupFolders.ARCHIVE
-        ]
+        required_subgroups = MailablGroupFolders.SUBGROUPS
 
         missing_subgroups = []
         for subgroup_name in required_subgroups:
@@ -202,24 +188,9 @@ class LayerCreationEngine:
         crs: Optional[QgsCoordinateReferenceSystem] = None,
         geometry_type: str = "Point"
     ) -> Optional[QgsVectorLayer]:
-        """
-        Create a memory layer from template or specifications.
-
-        Args:
-            layer_name: Name for the new layer
-            template_layer: Optional template layer to copy from
-            fields: Optional fields specification
-            crs: Optional CRS specification
-            geometry_type: Geometry type if no template
-
-        Returns:
-            Optional[QgsVectorLayer]: Created memory layer or None if failed
-        """
+        """Create a memory layer from template or specifications."""
         # Remove existing layer with same name if it exists
-        existing_layer = self.project.mapLayersByName(layer_name)
-        for layer in existing_layer:
-            if layer.providerType() == 'memory':
-                self.project.removeMapLayer(layer.id())
+        self.remove_layers(lambda layer: layer.name() == layer_name and layer.providerType() == "memory")
 
         # Create URI for memory layer
         if template_layer:
@@ -253,15 +224,7 @@ class LayerCreationEngine:
         return new_layer
 
     def _get_geometry_type_string(self, geometry_type: Qgis.GeometryType) -> str:
-        """
-        Convert QGIS geometry type to string for memory layer URI.
-
-        Args:
-            geometry_type: QGIS geometry type enum
-
-        Returns:
-            str: Geometry type string for URI
-        """
+        """Convert QGIS geometry type to string for memory layer URI."""
         type_map = {
             Qgis.GeometryType.Point: "Point",
             Qgis.GeometryType.Line: "LineString",
@@ -270,49 +233,14 @@ class LayerCreationEngine:
         }
         return type_map.get(geometry_type, "Point")
 
-    def copy_virtual_layer_for_properties(
+    def create_import_layer(
         self,
         new_layer_name: str,
         group_name: str,
         template_layer: Optional[QgsVectorLayer] = None
-    ) -> Optional[str]:
-        """
-        Create a virtual copy of a layer for property operations.
-
-        Args:
-            new_layer_name: Name for the new layer
-            group_name: Target group name (can be main group or subgroup)
-            template_layer: Optional template layer
-
-        Returns:
-            Optional[str]: Name of created layer or None if failed
-        """
-        # Check if the requested group is one of the Mailabl subgroups
-        mailabl_subgroups = [
-            MailablGroupFolders.NEW_PROPERTIES,
-            MailablGroupFolders.SANDBOXING,
-            MailablGroupFolders.IMPORT,
-            MailablGroupFolders.SYNC,
-            MailablGroupFolders.ARCHIVE
-        ]
-
-        if group_name in mailabl_subgroups:
-            # This is a Mailabl subgroup - ensure the main structure exists
-            self.ensure_mailabl_structure_exists()
-            main_group = self.layer_tree_root.findGroup(MailablGroupFolders.MAILABL_MAIN)
-            subgroup = main_group.findGroup(group_name)
-            if subgroup:
-                group = subgroup
-            else:
-                # This shouldn't happen if ensure_mailabl_structure_exists worked
-                group = self.get_or_create_subgroup(main_group, group_name)
-        else:
-            # Check if this is the main group itself
-            if group_name == MailablGroupFolders.MAILABL_MAIN:
-                group = self.get_or_create_group(group_name)
-            else:
-                # Create as a top-level group
-                group = self.get_or_create_group(group_name)
+    ) -> Optional[QgsVectorLayer]:
+        """Create an empty memory layer shaped like `template_layer`, in its group and with the import style."""
+        group = self.group_for(group_name)
 
         # Create memory layer
         memory_layer = self.create_memory_layer_from_template(
@@ -330,16 +258,7 @@ class LayerCreationEngine:
         return memory_layer
 
     def apply_qml_style(self, layer: QgsVectorLayer, style_name) -> bool:
-        """
-        Apply QML style to a layer using the plugin's standard approach.
-
-        Args:
-            layer: The layer to apply style to
-            style_name: Name of the style to apply (default: properties_background_new)
-
-        Returns:
-            bool: True if style was applied successfully, False otherwise
-        """
+        """Apply QML style to a layer using the plugin's standard approach."""
         # Get the QML style file path
         qml_path = style_name
 
@@ -405,23 +324,8 @@ class LayerCreationEngine:
         """
         memory_layer_name = f"{layer_name}_memory"
 
-        # Create memory layer with correct structure using existing method
-        result = self.copy_virtual_layer_for_properties(
-            memory_layer_name,
-            group_name,
-            shp_layer
-        )
-        if result is None:
-            return None
-
-        # Get the created memory layer
-        memory_layer = None
-        for layer in self.project.mapLayers().values():
-            if layer.name() == memory_layer_name:
-                memory_layer = layer
-                break
-
-        if not memory_layer:
+        memory_layer = self.create_import_layer(memory_layer_name, group_name, shp_layer)
+        if memory_layer is None:
             return None
 
         # Validate it's a memory layer
@@ -529,17 +433,15 @@ class LayerCreationEngine:
 
     def _discard_partial_layer(self, layer: QgsVectorLayer) -> None:
         try:
-            self.project.removeMapLayer(layer.id())
+            layer_id = layer.id()
         except RuntimeError as exc:  # the layer was already deleted
             PythonFailLogger.log_exception(exc, module=Module.PROPERTY.value, event="layer_import_discard_failed")
+            return
+        self.remove_layers(lambda candidate: candidate.id() == layer_id)
+
 
 def get_layer_engine() -> LayerCreationEngine:
-    """
-    Get the global singleton instance of LayerCreationEngine.
-
-    Returns:
-        LayerCreationEngine: The global layer engine instance
-    """
+    """Get the global singleton instance of LayerCreationEngine."""
     global _layer_engine_instance
     if _layer_engine_instance is None:
         _layer_engine_instance = LayerCreationEngine()

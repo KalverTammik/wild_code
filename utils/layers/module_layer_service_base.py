@@ -581,8 +581,9 @@ class ModuleLayerServiceBase:
     @classmethod
     def resolve_main_layer(cls, *, dialogs: Optional[UserDialogs]) -> Optional[QgsVectorLayer]:
         lang = LanguageManager()
-        identifier = SettingsService().module_main_layer_name(cls.MODULE.value) or ""
-        matches = cls._configured_layers(identifier)
+        settings = SettingsService()
+        identifier = settings.effective_main_layer_name(cls.MODULE.value)
+        matches = MapHelpers.layers_by_identifier(identifier)
         if len(matches) > 1:
             if dialogs is not None:
                 dialogs.show_warning(
@@ -596,13 +597,14 @@ class ModuleLayerServiceBase:
             if dialogs is not None:
                 dialogs.show_warning(
                     lang.translate(TranslationKeys.ERROR),
-                    lang.translate(cls.LAYER_MISSING_KEY),
+                    cls._layer_missing_text(lang, settings),
                 )
             return None
 
         try:
-            if str(identifier or "").strip() != str(layer.id() or "").strip():
-                SettingsService().module_main_layer_name(cls.MODULE.value, value=layer.id())
+            # Only a configured layer is migrated to its id; one found by name in Geospatial mode is not a setting.
+            if identifier == settings.module_main_layer_name(cls.MODULE.value) and identifier != layer.id():
+                settings.module_main_layer_name(cls.MODULE.value, value=layer.id())
         except Exception as exc:
             PythonFailLogger.log_exception(
                 exc,
@@ -622,34 +624,14 @@ class ModuleLayerServiceBase:
         return layer if cls._main_layer_is_ready(layer, lang=lang, dialogs=dialogs) else None
 
     @classmethod
+    def _layer_missing_text(cls, lang, settings) -> str:
+        """What the user is told when the module's layer is not there; a module may explain its own setup."""
+        return lang.translate(cls.LAYER_MISSING_KEY)
+
+    @classmethod
     def _main_layer_is_ready(cls, layer: QgsVectorLayer, *, lang, dialogs: Optional[UserDialogs]) -> bool:
         """The module's own checks on a layer that passed the shared ones."""
         return True
-
-    @staticmethod
-    def _configured_layers(identifier: str) -> list[QgsMapLayer]:
-        cleaned = str(identifier or "").strip()
-        if not cleaned:
-            return []
-
-        direct = MapHelpers.find_layer_by_id(cleaned)
-        if direct is not None:
-            return [direct]
-
-        project = QgsProject.instance()
-        if project is None:
-            return []
-
-        target = cleaned.lower()
-        matches: list[QgsMapLayer] = []
-        for layer in project.mapLayers().values():
-            try:
-                candidate = str(layer.name() or "").strip()
-            except RuntimeError:  # layer deleted since the project list was read
-                continue
-            if candidate and candidate.lower() == target:
-                matches.append(layer)
-        return matches
 
 
 class AttachableLayerServiceBase(ModuleLayerServiceBase):

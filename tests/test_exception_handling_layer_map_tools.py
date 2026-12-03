@@ -304,7 +304,9 @@ class MapHelpersTest(LoggedCase):
         feature = Mock()
         feature.geometry.return_value = QgsGeometry.fromRect(QgsRectangle(0, 0, 10, 10))
         layer.getFeatures.return_value = iter([feature])
+        layer.crs.return_value = QgsCoordinateReferenceSystem("EPSG:3301")
         interface = Mock()
+        interface.mapCanvas.return_value.mapSettings.return_value.destinationCrs.return_value = layer.crs.return_value
         with patch.object(maphelpers_module, "iface", interface):
             MapHelpers.select_features_by_ids(layer, [1], zoom=True)
 

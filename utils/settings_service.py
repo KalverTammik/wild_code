@@ -1,7 +1,8 @@
 from typing import Optional
 
 from qgis.core import QgsSettings
-from ..constants.module_names import ModuleSupports
+from ..constants.layer_constants import GEOSPATIAL_PROJECT_LAYER_NAME
+from ..constants.module_names import Module, ModuleSupports
 from ..Logs.python_fail_logger import PythonFailLogger
 from ..constants.settings_keys import (
     PLUGIN,
@@ -9,8 +10,9 @@ from ..constants.settings_keys import (
     INDICATOR_DESIGN,
     INDICATOR_PALETTE,
     LANGUAGE,
-    MAIN_PROPERTY_LAYER_ID,
     GEOSPATIAL_SETUP_MODE,
+    SETUP_MODE_GEOSPATIAL,
+    SETUP_MODE_MANUAL,
     MAP_CANVAS_GLASS_ACTION_BAR_ENABLED,
     MAP_CANVAS_PANEL_COLLAPSED,
     MAP_CANVAS_SEARCH_BAR_ENABLED,
@@ -98,10 +100,7 @@ class SettingsService:
     def indicator_palette(self, value=_UNSET, *, clear: bool = False, default: str = ""):
         return self.plugin_setting(INDICATOR_PALETTE, value=value, clear=clear, default=default)
 
-    def main_property_layer_id(self, value=_UNSET, *, clear: bool = False, default: str = ""):
-        return self.plugin_setting(MAIN_PROPERTY_LAYER_ID, value=value, clear=clear, default=default)
-
-    def geospatial_setup_mode(self, value=_UNSET, *, clear: bool = False, default: str = "manual"):
+    def geospatial_setup_mode(self, value=_UNSET, *, clear: bool = False, default: str = SETUP_MODE_MANUAL):
         return self.plugin_setting(GEOSPATIAL_SETUP_MODE, value=value, clear=clear, default=default)
 
     def map_canvas_glass_action_bar_enabled(self, value=_UNSET, *, clear: bool = False, default: bool = True) -> bool:
@@ -183,6 +182,12 @@ class SettingsService:
             clear=clear,
             default="",
         )
+
+    def effective_main_layer_name(self, module_name: str) -> str:
+        """The layer a module works on: in Geospatial mode the projects layer is found by its name, else the setting."""
+        if module_name == Module.PROJECT.value and self.geospatial_setup_mode() == SETUP_MODE_GEOSPATIAL:
+            return GEOSPATIAL_PROJECT_LAYER_NAME
+        return self.module_main_layer_name(module_name) or ""
 
     def module_archive_layer_name(self, module_name: str, value=_UNSET, *, clear: bool = False):
         return self.module_setting(

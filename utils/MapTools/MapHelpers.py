@@ -1,11 +1,12 @@
 from typing import List, Optional, Sequence
 from ...languages.translation_keys import TranslationKeys
 from qgis.core import (
-    QgsCoordinateTransform, QgsFeature, QgsFeatureRequest, QgsMapLayer, QgsProject, QgsRectangle, QgsVariantUtils,
+    QgsCoordinateTransform, QgsCsException, QgsFeature, QgsFeatureRequest, QgsMapLayer, QgsProject, QgsRectangle, QgsVariantUtils,
     QgsVectorLayer,
 )
 from qgis.utils import iface
 from ...constants.module_names import Module
+from ...engines.LayerCreationEngine import get_layer_engine
 from ..settings_service import SettingsService
 from ...languages.language_manager import LanguageManager
 from ...utils.user_dialogs import UserDialogs
@@ -30,14 +31,7 @@ class MapHelpers:
             layer.selectByIds(feature_ids)
         else:
             layer.removeSelection()
-        canvas = iface.mapCanvas() if iface is not None else None
-        if canvas is None or extent.isNull() or extent.isEmpty():
-            return
-        transform = QgsCoordinateTransform(layer.crs(), canvas.mapSettings().destinationCrs(), QgsProject.instance())
-        canvas_extent = transform.transformBoundingBox(extent)
-        canvas_extent.scale(1.2)
-        canvas.setExtent(canvas_extent)
-        canvas.refresh()
+        MapHelpers.zoom_canvas_to_extent(layer, extent)
 
     @staticmethod
     def _sql_quote(value: object) -> str:
@@ -127,28 +121,16 @@ class MapHelpers:
 
         Returns the number of layers removed.
         """
-        removed = 0
-        project = QgsProject.instance()
-        if not project:
-            return removed
+        def is_empty_import(layer) -> bool:
+            return (
+                bool(layer) and layer.isValid() and bool(layer.customProperty(tag))
+                and layer.providerType() == "memory" and not int(layer.featureCount() or 0)
+            )
 
-        for layer in list(project.mapLayers().values()):
-            try:
-                if not layer or not layer.isValid():
-                    continue
-                if not layer.customProperty(tag):
-                    continue
-                if layer.providerType() != "memory":
-                    continue
-                count = int(layer.featureCount() or 0)
-                if count > 0:
-                    continue
-                project.removeMapLayer(layer.id())
-                removed += 1
-                SwitchLogger.log("import_layer_removed_empty", extra={"layer": layer.name()})
-            except Exception as exc:
-                SwitchLogger.log("import_layer_cleanup_failed", extra={"error": str(exc)})
-        return removed
+        removed = get_layer_engine().remove_layers(is_empty_import)
+        for name in removed:
+            SwitchLogger.log("import_layer_removed_empty", extra={"layer": name})
+        return len(removed)
 
     @staticmethod
     def find_layer_by_name(layer_name: Optional[str], *, case_sensitive: bool = False) -> Optional[QgsMapLayer]:
@@ -177,22 +159,55 @@ class MapHelpers:
         return None
 
     @staticmethod
+    def layers_by_identifier(identifier: Optional[str]) -> list[QgsMapLayer]:
+        """The one lookup of a stored layer identifier: the layer with that id, else every layer of that name.
+
+        Surrounding spaces and letter case do not matter; a blank identifier finds nothing.
+        """
+        cleaned = str(identifier or "").strip()
+        if not cleaned:
+            return []
+        direct = MapHelpers.find_layer_by_id(cleaned)
+        if direct is not None:
+            return [direct]
+        project = QgsProject.instance()
+        if project is None:
+            return []
+        target = cleaned.lower()
+        matches: list[QgsMapLayer] = []
+        for layer in project.mapLayers().values():
+            try:
+                candidate = str(layer.name() or "").strip()
+            except RuntimeError:  # layer deleted since the project list was read
+                continue
+            if candidate and candidate.lower() == target:
+                matches.append(layer)
+        return matches
+
+    @staticmethod
+    def resolve_unique_layer(identifier: Optional[str]) -> Optional[QgsMapLayer]:
+        """The layer an identifier means, or None when there is none or the name fits several layers."""
+        matches = MapHelpers.layers_by_identifier(identifier)
+        if len(matches) > 1:
+            PythonFailLogger.log(
+                "layer_identifier_ambiguous",
+                module=Module.PROPERTY.value,
+                extra={"identifier": str(identifier), "count": len(matches)},
+            )
+            return None
+        return matches[0] if matches else None
+
+    @staticmethod
     def resolve_layer_id(identifier: Optional[str]) -> Optional[str]:
         """Map a stored identifier (legacy ID or layer name) to a live layer ID."""
-        if not identifier:
-            return None
-        # Legacy behaviour stored IDs directly, so prefer a direct lookup first.
-        legacy_layer = MapHelpers.find_layer_by_id(identifier)
-        if legacy_layer:
-            return legacy_layer.id()
-        layer = MapHelpers.find_layer_by_name(identifier)
+        layer = MapHelpers.resolve_layer(identifier)
         return layer.id() if layer else None
 
     @staticmethod
     def resolve_layer(identifier: Optional[str]) -> Optional[QgsMapLayer]:
-        """Resolve a stored identifier to the current QgsMapLayer instance."""
-        resolved_id = MapHelpers.resolve_layer_id(identifier)
-        return MapHelpers.find_layer_by_id(resolved_id) if resolved_id else None
+        """The layer a stored identifier means; the first one when a name fits several."""
+        matches = MapHelpers.layers_by_identifier(identifier)
+        return matches[0] if matches else None
 
     @staticmethod
     def layer_name_from_id(layer_id: Optional[str]) -> str:
@@ -201,48 +216,63 @@ class MapHelpers:
         return layer.name() if layer else ""
 
     @staticmethod
+    def zoom_canvas_to_extent(layer: QgsVectorLayer, extent: Optional[QgsRectangle]) -> bool:
+        """The one place that moves the map: show an extent given in the layer's CRS on the canvas.
+
+        The extent is converted to the canvas CRS and padded by a fifth. A point has an empty extent; it is
+        centred at the current scale, as QGIS itself does.
+        """
+        canvas = iface.mapCanvas() if iface is not None else None
+        if canvas is None or extent is None or extent.isNull():
+            return False
+        try:
+            transform = QgsCoordinateTransform(layer.crs(), canvas.mapSettings().destinationCrs(), QgsProject.instance())
+            target = transform.transformBoundingBox(extent)
+        except QgsCsException as exc:
+            PythonFailLogger.log_exception(exc, module=Module.PROPERTY.value, event="maphelpers_zoom_transform_failed")
+            return False
+        if target.isEmpty():
+            centre = target.center()
+            target = QgsRectangle(canvas.extent())
+            target.scale(1.0, centre)
+        else:
+            target.scale(1.2)
+        canvas.setExtent(target)
+        canvas.refresh()
+        return True
+
+    @staticmethod
+    def _extent_of(geometries) -> Optional[QgsRectangle]:
+        """The box around the given geometries; None when none of them has a shape."""
+        extent: Optional[QgsRectangle] = None
+        for geometry in geometries:
+            if geometry is None or geometry.isEmpty():
+                continue
+            box = geometry.boundingBox()
+            if extent is None:
+                extent = QgsRectangle(box)
+            else:
+                extent.combineExtentWith(box)
+        return extent
+
+    @staticmethod
     def _zoom_to_features_in_layer(
         features: List[QgsFeature],
         layer: QgsVectorLayer,
         select: bool = True,
         clear_existing: bool = True,
-        padding_factor: float = 1.2,
     ) -> None:
         if not features:
             return
-
-
-        # Build an extent from the *geometries*, so zoom works even if select=False
-        extent: QgsRectangle | None = None
-        for f in features:
-            geom = f.geometry()
-            if geom is None or geom.isEmpty():
-                continue
-            bb = geom.boundingBox()
-            if extent is None:
-                extent = QgsRectangle(bb)
-            else:
-                extent.combineExtentWith(bb)
-
-        if extent is None or extent.isEmpty():
+        # From the geometries, so the zoom works even when nothing is selected.
+        extent = MapHelpers._extent_of(feature.geometry() for feature in features)
+        if extent is None:
             return
-
-        # Optional: clear old selection (but don't do it unless you really mean it)
         if clear_existing:
             layer.removeSelection()
-
-        # Optional: select the features
         if select:
-            feature_ids = [f.id() for f in features]
-            layer.selectByIds(feature_ids)
-
-        # Apply padding + zoom
-        if padding_factor and padding_factor > 0:
-            extent.scale(padding_factor)
-
-        canvas = iface.mapCanvas()
-        canvas.setExtent(extent)
-        canvas.refresh()
+            layer.selectByIds([feature.id() for feature in features])
+        MapHelpers.zoom_canvas_to_extent(layer, extent)
 
     @staticmethod
     def clear_layer_filter(layer: QgsVectorLayer) -> None:
@@ -253,35 +283,22 @@ class MapHelpers:
     @staticmethod
     def select_features_by_ids(layer: QgsVectorLayer, feature_ids: List[int], zoom: bool = False) -> None:
         """Select features by their IDs and optionally zoom to them."""
-        if layer and layer.isValid() and feature_ids:
-            layer.selectByIds(feature_ids)
-            if zoom:
-                extent: Optional[QgsRectangle] = None
-                try:
-                    request = QgsFeatureRequest().setFilterFids([int(fid) for fid in feature_ids])
-                    for feature in layer.getFeatures(request):
-                        geometry = feature.geometry()
-                        if geometry is None or geometry.isEmpty():
-                            continue
-                        bbox = geometry.boundingBox()
-                        if bbox is None or bbox.isEmpty():
-                            continue
-                        if extent is None:
-                            extent = QgsRectangle(bbox)
-                        else:
-                            extent.combineExtentWith(bbox)
-                except Exception as exc:
-                    PythonFailLogger.log_exception(
-                        exc,
-                        module=Module.PROPERTY.value,
-                        event="maphelpers_select_by_ids_extent_failed",
-                    )
-                    extent = None
-
-                if extent is not None and not extent.isEmpty() and iface is not None and iface.mapCanvas() is not None:
-                    extent.scale(1.2)
-                    iface.mapCanvas().setExtent(extent)
-                    iface.mapCanvas().refresh()
+        if not (layer and layer.isValid() and feature_ids):
+            return
+        layer.selectByIds(feature_ids)
+        if not zoom:
+            return
+        try:
+            request = QgsFeatureRequest().setFilterFids([int(fid) for fid in feature_ids])
+            extent = MapHelpers._extent_of(feature.geometry() for feature in layer.getFeatures(request))
+        except Exception as exc:  # a provider read: the selection stays, the map just does not move
+            PythonFailLogger.log_exception(
+                exc,
+                module=Module.PROPERTY.value,
+                event="maphelpers_select_by_ids_extent_failed",
+            )
+            return
+        MapHelpers.zoom_canvas_to_extent(layer, extent)
 
     @staticmethod
     def ensure_layer_visible(layer: QgsVectorLayer, make_active: bool = False) -> None:
@@ -292,15 +309,8 @@ class MapHelpers:
         if node:
             node.setItemVisibilityChecked(True)
 
-        if make_active:
-            try:
-                iface.setActiveLayer(layer)
-            except Exception as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module=Module.PROPERTY.value,
-                    event="maphelpers_set_active_layer_failed",
-                )
+        if make_active and iface is not None:
+            iface.setActiveLayer(layer)
 
     @staticmethod
     def find_features_by_fields_and_values(
@@ -405,36 +415,13 @@ class FeatureActions:
         # Internal feature id: let provider assign
         new_feat.setId(-1)
 
-        # IMPORTANT:
-        # - If destination layer has a provider primary key attribute (common in GeoPackage),
-        #   we must not assign it manually (causes UNIQUE constraint errors like: ... failed: <layer>.fid).
-        # - If `fid` is NOT a provider PK (legacy/non-db layers), keep current behavior and assign a free value.
-        fid_idx = -1
-        try:
-            fid_idx = int(target_layer.fields().indexOf(Katastriyksus.fid))
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="featureactions_fid_index_failed",
-            )
-            fid_idx = -1
-
+        # A provider primary key (GeoPackage `fid`) must not be set by hand: it fails with UNIQUE constraint errors.
+        # A `fid` that is no provider key (legacy layers) gets a free value, as some workflows use it as an identifier.
+        fid_idx = target_layer.fields().indexOf(Katastriyksus.fid)
         if fid_idx >= 0 and fid_idx in pk_indexes:
-            try:
-                new_feat.setAttribute(fid_idx, None)
-            except Exception as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module=Module.PROPERTY.value,
-                    event="featureactions_fid_clear_failed",
-                )
-        else:
-            # Legacy behavior: ensure `fid` field stays unique within the visible layer features.
-            # (Used by some workflows as a stable identifier.)
-            if fid_idx >= 0:
-                free_fid = FeatureActions.next_free_fid_int_value(target_layer)
-                new_feat.setAttribute(fid_idx, free_fid)
+            new_feat.setAttribute(fid_idx, None)
+        elif fid_idx >= 0:
+            new_feat.setAttribute(fid_idx, FeatureActions.next_free_fid_int_value(target_layer))
 
         search_idx = target_layer.fields().lookupField(Katastriyksus.search_field)
         if search_idx >= 0 and not new_feat.attribute(search_idx):
@@ -456,6 +443,7 @@ class FeatureActions:
             return False, LanguageManager().translate(TranslationKeys.LAYER_ADD_FEATURE_FAILED)
 
         return True, ""
+
     @staticmethod
     def next_free_fid_int_value(layer):
         used = set()
@@ -478,15 +466,7 @@ class FeatureActions:
         if not layer or not layer.isValid() or not values:
             return False, [], ""
 
-        try:
-            matches = MapHelpers.find_features_by_fields_and_values(layer, field_name, list(values))
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="featureactions_find_matches_failed",
-            )
-            matches = []
+        matches = MapHelpers.find_features_by_fields_and_values(layer, field_name, list(values))
 
         feature_ids = [f.id() for f in (matches or [])]
         if not feature_ids:

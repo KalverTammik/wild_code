@@ -5,6 +5,7 @@ from qgis.PyQt.QtCore import Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from ...python.workers import FunctionWorker, start_worker
+from ...utils.qt_objects import is_deleted
 from ...utils.FilterHelpers.FilterHelper import FilterHelper
 from ..select_arrow import SelectArrow
 from ...ui.theme_manager import ThemeManager
@@ -83,14 +84,7 @@ class FilterLoadingMixin:
         return True
 
     def _is_widget_alive(self) -> bool:
-        try:
-            from qgis.PyQt import sip
-        except ImportError:
-            sip = None
-        try:
-            return not bool(sip and sip.isdeleted(self))
-        except RuntimeError:
-            return False
+        return not is_deleted(self)
 
 
 class PickerFilterMixin(FilterLoadingMixin):

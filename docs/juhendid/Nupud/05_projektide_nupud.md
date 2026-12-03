@@ -9,10 +9,12 @@ See fail koondab projektikaardi ja projektiala töövoogude nupud. Nuppude eeldu
 | **… Detailne ülevaade** | Projektikaardi alumine serv | Laiendab või ahendab projektikaardi sees seotud moodulite edenemise tahvli. |
 | **Ava kaust** | Projektikaardi toimingurida | Avab projekti `filesPath` kausta või veebiaadressi; tühja väärtuse korral on nupp passiivne ning projektikausta lingi salvestamisel uuendatakse sama nuppu kohe. |
 | **Ava kirje brauseris** | Projektikaardi toimingurida | Avab projekti Kavitro veebirakenduses. |
-| **Seosta kinnistuid / Näita seotud kinnistuid kaardil** | Projektikaardi toimingurida | Seoseta projektil käivitab seostamisikoon kinnistute seostamise. Seosega projektil valib kaardiikoon seotud kinnistud ja proovib fokuseerida sama projekti ala projektide põhikihil. |
+| **Seosta kinnistuid / Näita seotud kinnistuid kaardil** | Projektikaardi toimingurida | Seoseta projektil käivitab seostamisikoon kinnistute seostamise. Seosega projektil valib kaardiikoon seotud kinnistud ja proovib fokuseerida sama projekti ala projektide põhikihil; Geospatiali režiimis leitakse ala Geospatiali kihi välja `kavitro_id` järgi, ilma mapperita. |
 | **Rohkem toiminguid** | Projektikaardi toimingurida | Avab projekti lisatoimingute menüü. |
 
 ## Projekti „Rohkem toiminguid“ menüü
+
+Geospatiali režiimis on menüüs ainult **Genereeri projekti kaust**: projektide kiht ja selle ala tulevad Geospatialilt, mistõttu **Ava projekti ala eelvaade** ja **Joonista uus seotud ala kaardile** puuduvad.
 
 | Toiming | Asukoht | Lühikirjeldus |
 |---|---|---|

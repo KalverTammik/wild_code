@@ -3,13 +3,14 @@ filters and module labels.
 """
 from __future__ import annotations
 
-from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from qgis.core import Qgis
 
 from .ModuleLabelsWidget import ModuleLabelsWidget
 from .SettingModuleFeatureCard import SettingsModuleFeatureCard
 from .settings_temp_layer_flow import PROJECTS_TEMP_LAYER_FLOW, WORKS_TEMP_LAYER_FLOW
 from ....constants.button_props import ButtonSize, ButtonVariant
+from ....constants.layer_constants import GEOSPATIAL_PROJECT_ID_FIELD, GEOSPATIAL_PROJECT_LAYER_NAME
 from ....constants.module_names import Module, ModuleSupports
 from ....languages.translation_keys import TranslationKeys
 from ....utils.text_helpers import to_bool
@@ -124,6 +125,25 @@ class SettingsModuleCardUiMixin:
                 widget_factory=lambda container: self._create_temp_layer_button(container, PROJECTS_TEMP_LAYER_FLOW),
             )
             cl.addWidget(projects_temp_group)
+
+            notice_text = self.lang_manager.translate(TranslationKeys.PROJECT_GEOSPATIAL_NOTICE).format(
+                layer=GEOSPATIAL_PROJECT_LAYER_NAME, field=GEOSPATIAL_PROJECT_ID_FIELD)
+
+            def notice_label(container: QWidget) -> QLabel:
+                label = QLabel(notice_text, container)
+                label.setWordWrap(True)
+                return label
+
+            notice_group, _notice = SettingsModuleFeatureCard.build_filter_group(
+                parent=cw,
+                title_text=self.lang_manager.translate(TranslationKeys.PROJECT_GEOSPATIAL_NOTICE_TITLE),
+                group_object_name="ProjectsGeospatialNoticeGroup",
+                container_object_name="ProjectsGeospatialNoticeContainer",
+                widget_factory=notice_label,
+            )
+            notice_group.setVisible(self._geospatial_mode_active)
+            self._projects_geospatial_notice_group = notice_group
+            cl.addWidget(notice_group)
 
     def _build_preference_filters(self, cw: QWidget) -> QFrame:
         options_container = QFrame(cw)

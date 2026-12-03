@@ -7,14 +7,11 @@ from typing import Optional
 
 from qgis.PyQt.QtCore import QObject, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
-try:
-    from qgis.PyQt import sip
-except ImportError:  # pragma: no cover - depends on runtime packaging
-    sip = None
 
 from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
 from ...Logs.python_fail_logger import PythonFailLogger
+from ...utils.qt_objects import is_deleted
 from ...python.api_actions import APIModuleActions
 from ...python.responses import DataDisplayExtractors
 from ...python.workers import FunctionWorker, start_worker
@@ -250,7 +247,7 @@ class StatusChangeController(QObject):
         self._open_status_menu(options, self._menu_anchor or self._owner)
 
     def _open_status_menu(self, options: list, anchor: QWidget) -> None:
-        if self._is_deleted(self._owner) or self._is_deleted(anchor):
+        if is_deleted(self._owner) or is_deleted(anchor):
             return
         current_status_id = DataDisplayExtractors.extract_status(self._item_data).id
         popup = _StatusOptionsPopup(options, current_status_id, self._owner.window())
@@ -294,7 +291,7 @@ class StatusChangeController(QObject):
         start_worker(worker)
 
     def _show_saving_dialog(self) -> None:
-        if not self._is_updating or self._saving_dialog is not None or self._is_deleted(self._owner):
+        if not self._is_updating or self._saving_dialog is not None or is_deleted(self._owner):
             return
         dialog = _StatusSavingDialog(self._lang.translate(TranslationKeys.API_REQUEST_RUNNING), self._owner)
         window = self._owner.window()
@@ -387,22 +384,15 @@ class StatusChangeController(QObject):
         self._pending_refresh_payload = None
         if not payload:
             return
-        if self._is_deleted(self):
+        if is_deleted(self):
             return
         self._replace_current_card(payload)
 
-    @staticmethod
-    def _is_deleted(widget) -> bool:
-        try:
-            return bool(widget is None or (sip and sip.isdeleted(widget)))
-        except TypeError:  # not a sip wrapper
-            return widget is None
-
     def _replace_current_card(self, item_data: dict) -> None:
-        if self._is_deleted(self):
+        if is_deleted(self):
             return
         card = self._find_parent_card()
-        if self._is_deleted(card):
+        if is_deleted(card):
             return
 
         # Managed lists update all occurrences and recalculate grouping/order.
@@ -412,7 +402,7 @@ class StatusChangeController(QObject):
             return
 
         container = card.parentWidget()
-        if self._is_deleted(container):
+        if is_deleted(container):
             return
         layout = container.layout() if container is not None else None
         insert_widget = getattr(layout, "insertWidget", None)
@@ -446,7 +436,7 @@ class StatusChangeController(QObject):
                 extra={"item_id": str(item_data.get("id") or "")},
             )
         finally:
-            if not self._is_deleted(container):
+            if not is_deleted(container):
                 container.setUpdatesEnabled(True)
 
     def _find_parent_card(self) -> Optional[QFrame]:

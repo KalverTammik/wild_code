@@ -6,6 +6,8 @@ from qgis.core import QgsVectorLayer
 
 from ..settings_service import SettingsService
 from ...Logs.python_fail_logger import PythonFailLogger
+from ...constants.layer_constants import GEOSPATIAL_PROJECT_ID_FIELD
+from ...constants.settings_keys import SETUP_MODE_GEOSPATIAL
 from ...constants.module_names import Module
 from .MapHelpers import MapHelpers
 
@@ -18,6 +20,9 @@ class ModuleItemFocusService:
             return tuple()
 
         candidates = [f"ext_{normalized}_id"]
+        # Geospatial's own project layer names the id differently and is used as it is, without the mapper.
+        if normalized == Module.PROJECT.value and SettingsService().geospatial_setup_mode() == SETUP_MODE_GEOSPATIAL:
+            candidates.insert(0, GEOSPATIAL_PROJECT_ID_FIELD)
         if normalized in (Module.WORKS.value, Module.ASBUILT.value):
             candidates.append("ext_job_id")
         candidates.extend(("ext_id", "external_id"))
@@ -38,14 +43,24 @@ class ModuleItemFocusService:
         return normalized in {Module.PROJECT.value, Module.WORKS.value, Module.ASBUILT.value, Module.EASEMENT.value}
 
     @classmethod
+    def geospatial_layer_missing(cls, module_name: Optional[str]) -> bool:
+        """True when Geospatial mode finds a module's layer by name and the project has no such layer."""
+        normalized = str(module_name or "").strip().lower()
+        settings = SettingsService()
+        if normalized != Module.PROJECT.value or settings.geospatial_setup_mode() != SETUP_MODE_GEOSPATIAL:
+            return False
+        layers = MapHelpers.layers_by_identifier(settings.effective_main_layer_name(normalized))
+        return not any(isinstance(layer, QgsVectorLayer) and layer.isValid() for layer in layers)
+
+    @classmethod
     def focus_item_on_map(cls, module_name: Optional[str], item_id: Optional[str]) -> bool:
         normalized = str(module_name or "").strip().lower()
         item_id_text = str(item_id or "").strip()
         if not normalized or not item_id_text or not cls.supports_layer_focus(normalized):
             return False
 
-        layer_identifier = SettingsService().module_main_layer_name(normalized) or ""
-        layer = MapHelpers.resolve_layer(layer_identifier)
+        layer_identifier = SettingsService().effective_main_layer_name(normalized)
+        layer = MapHelpers.resolve_unique_layer(layer_identifier)
         if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
             return False
 

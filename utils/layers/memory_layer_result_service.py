@@ -18,50 +18,22 @@ class MemoryLayerResultService:
 
     @staticmethod
     def _group(group_name: str) -> Optional[QgsLayerTreeGroup]:
-        engine = get_layer_engine()
         try:
-            engine.ensure_mailabl_structure_exists()
-        except Exception as exc:
+            return get_layer_engine().group_for(group_name)
+        except Exception as exc:  # layer tree work: the layer then stays outside the legend
             PythonFailLogger.log_exception(
                 exc,
                 module="layers",
-                event="memory_layer_ensure_structure_failed",
+                event="memory_layer_group_failed",
+                extra={"group": group_name},
             )
-
-        subgroup_names = {
-            MailablGroupFolders.NEW_PROPERTIES,
-            MailablGroupFolders.SANDBOXING,
-            MailablGroupFolders.IMPORT,
-            MailablGroupFolders.SYNC,
-            MailablGroupFolders.ARCHIVE,
-        }
-
-        if group_name in subgroup_names:
-            main_group = engine.layer_tree_root.findGroup(MailablGroupFolders.MAILABL_MAIN)
-            if main_group is None:
-                main_group = engine.get_or_create_group(MailablGroupFolders.MAILABL_MAIN)
-            return main_group.findGroup(group_name) or engine.get_or_create_subgroup(main_group, group_name)
-
-        return engine.get_or_create_group(group_name)
+            return None
 
     @classmethod
     def remove_existing(cls, layer_name: str, *, only_memory: bool = True) -> int:
-        removed = 0
-        project = cls._project()
-        for layer in list(project.mapLayersByName(str(layer_name or "").strip())):
-            try:
-                if only_memory and layer.providerType() != "memory":
-                    continue
-                project.removeMapLayer(layer.id())
-                removed += 1
-            except Exception as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module="layers",
-                    event="memory_layer_remove_existing_failed",
-                    extra={"layer": layer_name},
-                )
-        return removed
+        wanted = str(layer_name or "").strip()
+        return len(get_layer_engine().remove_layers(
+            lambda layer: layer.name() == wanted and (not only_memory or layer.providerType() == "memory")))
 
     @classmethod
     def prepare_result_layer(

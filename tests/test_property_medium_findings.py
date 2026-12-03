@@ -24,7 +24,7 @@ from qgis.PyQt.QtWidgets import QWidget
 from qgis.core import QgsApplication, QgsFeature, QgsProject, QgsVectorLayer
 
 from Kavitro_dev.constants.layer_constants import IMPORT_PROPERTY_TAG
-from Kavitro_dev.engines.LayerCreationEngine import MailablGroupFolders
+from Kavitro_dev.engines.LayerCreationEngine import MailablGroupFolders, get_layer_engine
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import TranslationKeys
 from Kavitro_dev.modules.Property.dialogs import delete_property_dialog as delete_dialog_module
@@ -159,11 +159,10 @@ class CanonicalImportLayerTest(unittest.TestCase):
         loader.parent = None
         loader.target_group = MailablGroupFolders.NEW_PROPERTIES
         loader.lang_manager = LanguageManager()
-        loader.engine = Mock(project=self.project)
+        loader.engine = Mock(project=self.project, remove_layers=get_layer_engine().remove_layers)
         loader.engine.import_shapefile_to_memory_layer.return_value = new_layer
         loader._get_shp_file_path = Mock(return_value="C:/data/new.shp")
         loader._choose_bootstrap_path = Mock(return_value=(False, ""))
-        loader._resolve_import_result = Mock(return_value=new_layer)
         return loader
 
     def _run(self, loader):

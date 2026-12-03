@@ -30,11 +30,9 @@ from Kavitro_dev.languages.translation_keys import TranslationKeys
 from Kavitro_dev.modules.Property.FlowControllers.attention_display_rules import AttentionDisplayRules
 from Kavitro_dev.modules.Property.FlowControllers.main_layer_check_controller import MainLayerCheckController
 from Kavitro_dev.modules.Property.widgets.property_ui_tools import PropertyUITools
-from Kavitro_dev.modules.Property.widgets.property_tree_widget import PropertyTreeWidget
 from Kavitro_dev.ui.messages_helper import ModernMessageDialog
 from Kavitro_dev.modules.Property.dialogs.AddUpdatePropertyDialog import AddPropertyDialog
 from Kavitro_dev.modules.Property.FlowControllers.property_archive_scope_reader import layer_identity
-from Kavitro_dev.widgets.DataDisplayWidgets.status_change_controller import StatusChangeController
 from Kavitro_dev.widgets.DataDisplayWidgets.TaskFilePreviewDialog import TaskFilePreviewDialog
 from Kavitro_dev.widgets.DataDisplayWidgets.TaskFilesDialog import TaskFilesDialog
 from Kavitro_dev.widgets.EasementPropertyAreaCalculationWidget import EasementPropertyAreaCalculationWidget
@@ -155,16 +153,6 @@ class MainLayerCheckLookupTest(unittest.TestCase):
 
 
 class SipGuardsTest(WidgetCase):
-    def test_objects_that_are_not_sip_wrappers_count_as_alive_and_none_as_deleted(self) -> None:
-        for owner in (PropertyTreeWidget, StatusChangeController):
-            with self.subTest(owner=owner.__name__):
-                self.assertTrue(owner._is_deleted(None))
-                self.assertFalse(owner._is_deleted(object()))
-                live = QWidget(self.window)
-                self.assertFalse(owner._is_deleted(live))
-                sip.delete(live)
-                self.assertTrue(owner._is_deleted(live))
-
     def tools(self, ui) -> PropertyUITools:
         tools = PropertyUITools.__new__(PropertyUITools)
         tools.property_ui = ui
@@ -176,15 +164,6 @@ class SipGuardsTest(WidgetCase):
         self.assertIs(self.tools(live)._get_active_ui(), live)
         sip.delete(live)
         self.assertIsNone(self.tools(live)._get_active_ui())
-
-    def test_property_tools_widget_validity(self) -> None:
-        tools = self.tools(None)
-        self.assertFalse(tools._is_widget_valid(None))
-        self.assertFalse(tools._is_widget_valid(Mock()))
-        live = QWidget(self.window)
-        self.assertTrue(tools._is_widget_valid(live))
-        sip.delete(live)
-        self.assertFalse(tools._is_widget_valid(live))
 
     def test_token_of_a_closing_owner_is_stale_but_a_broken_owner_is_not_hidden(self) -> None:
         ui = QWidget(self.window)

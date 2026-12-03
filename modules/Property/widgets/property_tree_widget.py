@@ -1,8 +1,4 @@
 from typing import Any, Dict, List, Optional
-try:
-    from qgis.PyQt import sip
-except ImportError:  # pragma: no cover - runtime availability depends on QGIS/PyQt packaging
-    sip = None
 
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QFont, QPixmap
@@ -20,6 +16,7 @@ from ....constants.module_icons import ModuleIconPaths
 from ....ui.module_card_factory import ModuleCardFactory
 from ....widgets.RecordCard.record_card import RecordCard
 from ....module_manager import ModuleManager
+from ....utils.qt_objects import is_deleted
 from ....languages.translation_keys import TranslationKeys
 from ....widgets.DelayHelpers.LoadingSpinner import GradientSpinner
 from ....languages.language_manager import LanguageManager
@@ -114,26 +111,19 @@ class PropertyTreeWidget(QFrame):
                     pass
                 widget.deleteLater()
 
-    @staticmethod
-    def _is_deleted(widget) -> bool:
-        try:
-            return bool(widget is None or (sip and sip.isdeleted(widget)))
-        except TypeError:  # not a sip wrapper
-            return widget is None
-
     def _replace_cards(self, widgets: List[QWidget]) -> None:
-        if self._is_deleted(self) or self._is_deleted(self.cards_container):
+        if is_deleted(self) or is_deleted(self.cards_container):
             return
         self.cards_container.setUpdatesEnabled(False)
         try:
             self._reset_cards()
             for widget in widgets:
-                if self._is_deleted(widget):
+                if is_deleted(widget):
                     continue
                 self.cards_layout.addWidget(widget)
             self.cards_layout.addStretch(1)
         finally:
-            if not self._is_deleted(self.cards_container):
+            if not is_deleted(self.cards_container):
                 self.cards_container.setUpdatesEnabled(True)
 
 
