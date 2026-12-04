@@ -1,16 +1,22 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from ..languages.translation_keys import TranslationKeys
-from ..module_manager import ModuleManager
 from ..constants.module_names import Module, ModuleSupports
 from ..constants.setting_placeholders import SettingDialogPlaceholders
-from ..utils.settings_logic import SettingsLogic
-from ..utils.project_board_status_rules import ProjectBoardStatusRules
+from .settings_logic import SettingsLogic
+from .project_board_status_rules import ProjectBoardStatusRules
 
 
 class SettingsSetupGuard:
+    """Which settings a module still needs before it can be opened.
+
+    The caller hands in the module's registration (ModuleManager().modules entry), so this
+    headless check does not import the UI-side module manager.
+    """
+
     _PROJECT_FOLDER_LABEL_KEYS = {
         SettingDialogPlaceholders.PROJECTS_SOURCE_FOLDER,
         SettingDialogPlaceholders.PROJECTS_TARGET_FOLDER,
@@ -18,19 +24,16 @@ class SettingsSetupGuard:
     }
 
     @staticmethod
-    def _module_registration(module_key: str) -> dict[str, Any] | None:
-        key = str(module_key or "").strip().lower()
-        if not key:
-            return None
-        return ModuleManager().modules.get(key)
-
-    @staticmethod
-    def missing_requirements(module_key: str, *, include_project_folder_labels: bool = True) -> list[str]:
+    def missing_requirements(
+        module_key: str,
+        registration: Mapping[str, Any] | None,
+        *,
+        include_project_folder_labels: bool = True,
+    ) -> list[str]:
         key = str(module_key or "").strip().lower()
         if key in {"", Module.HOME.value, Module.SETTINGS.value}:
             return []
 
-        registration = SettingsSetupGuard._module_registration(key)
         if not registration:
             return []
 
@@ -87,9 +90,15 @@ class SettingsSetupGuard:
         ]
 
     @staticmethod
-    def is_ready(module_key: str, *, include_project_folder_labels: bool = True) -> bool:
+    def is_ready(
+        module_key: str,
+        registration: Mapping[str, Any] | None,
+        *,
+        include_project_folder_labels: bool = True,
+    ) -> bool:
         return not SettingsSetupGuard.missing_requirements(
             module_key,
+            registration,
             include_project_folder_labels=include_project_folder_labels,
         )
 

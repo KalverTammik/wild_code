@@ -1,15 +1,45 @@
 """Parts the filter widgets share: loading state, the request token lookup and the picker's control and popup."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from qgis.PyQt.QtCore import QEvent, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from ...languages.translation_keys import TranslationKeys
+from ...Logs.python_fail_logger import PythonFailLogger
 from ...python.workers import FunctionWorker, start_worker
 from ...utils.qt_objects import is_deleted
 from ...utils.FilterHelpers.FilterHelper import FilterHelper
 from ..select_arrow import SelectArrow
 from ...ui.theme_manager import ThemeManager
+
+
+@dataclass(frozen=True)
+class _LoadTrigger:
+    """The touches that start a load while a filter waits for one.
+
+    A Show counts only for the filter widget itself: its parts are shown together with it.
+    `swallow` stops the event there; `hint_key` is the tooltip shown while armed.
+    """
+
+    events: frozenset
+    swallow: bool
+    hint_key: str | None
+
+
+# A list that was never loaded loads when the user first reaches it; the touch still does its usual job.
+_FIRST_USE = _LoadTrigger(
+    events=frozenset({QEvent.Type.Show, QEvent.Type.FocusIn, QEvent.Type.MouseButtonPress}),
+    swallow=False,
+    hint_key=None,
+)
+# After a failed load the disabled list tries again on a click, instead of staying dead until Settings reopen.
+_RETRY = _LoadTrigger(
+    events=frozenset({QEvent.Type.MouseButtonPress}),
+    swallow=True,
+    hint_key=TranslationKeys.FILTER_LOAD_RETRY_HINT,
+)
 
 
 class FilterLoadingMixin:
@@ -19,7 +49,13 @@ class FilterLoadingMixin:
     `_handle_load_success` and `_handle_load_error`. Its `_handle_load_error` calls `_offer_retry`.
     """
 
-    _retry_armed = False
+    _load_trigger: _LoadTrigger | None = None
+
+    def load_on_first_use(self) -> None:
+        """Load when the widget is first shown, focused or clicked, on itself or any of its parts. Fires once."""
+        if self._loaded:
+            return
+        self._arm_load(_FIRST_USE)
 
     def ensure_loaded(self) -> None:
         if not self._loaded:
@@ -38,33 +74,45 @@ class FilterLoadingMixin:
         self._worker_thread = None
 
     def _offer_retry(self) -> None:
-        """After a failed load a click on the list tries again, instead of leaving it dead until Settings reopen.
+        """After a failed load a click on the list tries again.
 
         The list is disabled then, so the click is caught on the widget and all its parts.
         """
-        if self._retry_armed:
-            return
-        self._retry_armed = True
-        self.setToolTip(self._lang.translate(TranslationKeys.FILTER_LOAD_RETRY_HINT))
-        for target in (self, *self.findChildren(QWidget)):
-            target.installEventFilter(self)
+        self._arm_load(_RETRY)
 
-    def _withdraw_retry(self) -> None:
-        if not self._retry_armed:
+    def _arm_load(self, trigger: _LoadTrigger) -> None:
+        if self._load_trigger is None:
+            for target in (self, *self.findChildren(QWidget)):
+                target.installEventFilter(self)
+        self._load_trigger = trigger
+        self.setToolTip(self._lang.translate(trigger.hint_key) if trigger.hint_key else "")
+
+    def _disarm_load(self) -> None:
+        if self._load_trigger is None:
             return
-        self._retry_armed = False
+        self._load_trigger = None
         self.setToolTip("")
         for target in (self, *self.findChildren(QWidget)):
             target.removeEventFilter(self)
 
-    def eventFilter(self, watched, event) -> bool:
-        if self._retry_armed and event.type() == QEvent.Type.MouseButtonPress:
-            self.reload()
-            return True
-        return super().eventFilter(watched, event)
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 - Qt override
+        trigger = self._load_trigger
+        event_type = event.type()
+        if trigger is None or event_type not in trigger.events:
+            return super().eventFilter(watched, event)
+        if event_type == QEvent.Type.Show and watched is not self:
+            return super().eventFilter(watched, event)
+        self._disarm_load()
+        try:
+            self.ensure_loaded()
+        except Exception as exc:  # Qt event filter starting a load: an escaping error would abort QGIS
+            PythonFailLogger.log_exception(
+                exc, module="filter", event="filter_load_on_use_failed", extra={"widget": type(self).__name__}
+            )
+        return trigger.swallow or super().eventFilter(watched, event)
 
     def _start_async_load(self) -> None:
-        self._withdraw_retry()
+        self._disarm_load()
         FilterHelper.cancel_pending_load(self, invalidate_request=False)
         token = self._current_token()
         request_id = self._load_request_id

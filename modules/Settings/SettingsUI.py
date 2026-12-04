@@ -12,6 +12,8 @@ from .settings_card_factory import SettingsCardFactory
 from .settings_card_build_service import SettingsCardBuildService
 from .cards.SettingsUserCard import UserSettingsCard
 from .cards.SettingsProjectBaseLayersCard import SettingsProjectBaseLayersCard
+from .cards.SettingsBaseCard import SettingsBaseCard
+from .cards.SettingsPropertyManagement import PropertyManagementUI
 from ...constants.module_names import Module
 from ...languages.translation_keys import TranslationKeys
 from ...ui.theme_manager import styleExtras, ThemeShadowColors
@@ -57,6 +59,8 @@ class SettingsModule(TokenMixin, QWidget):
         self._project_base_layers_card = None
         self._allowed_modules = []
         self._can_create_property = False
+        # The property management widget whose propertyLayersCreated is connected to this view.
+        self._property_management_widget: PropertyManagementUI | None = None
         self._user_fetch_thread = None
         self._user_fetch_worker = None
         self._user_fetch_token = None
@@ -179,6 +183,16 @@ class SettingsModule(TokenMixin, QWidget):
 
         return False
 
+    def module_card(self, module_key: str) -> QWidget | None:
+        """The settings card of a module (key matched case-insensitively), or None while it is not built."""
+        key = str(module_key or "").strip().lower()
+        if not key:
+            return None
+        for name, card in self._module_cards.items():
+            if str(name).strip().lower() == key:
+                return card
+        return None
+
     def activate(self):
         """Activates the Settings UI with fresh user data."""
         if not SessionManager.is_session_valid():
@@ -285,13 +299,7 @@ class SettingsModule(TokenMixin, QWidget):
         if not target_key or not self.is_token_active(None):
             return
 
-        target_card = None
-        for name, card in (self._module_cards or {}).items():
-            if str(name).strip().lower() == target_key:
-                target_card = card
-                break
-
-        if target_card is None:
+        if self.module_card(target_key) is None:
             return
 
         self._pending_focus_module = None
@@ -306,7 +314,7 @@ class SettingsModule(TokenMixin, QWidget):
                 self.scroll_area.widget().adjustSize()
             except RuntimeError:
                 pass
-            SettingsScrollHelper.scroll_to_module(self, target_key)
+            SettingsScrollHelper.scroll_to_module(self, target_key, scroll_area=self.scroll_area)
 
         QTimer.singleShot(0, _focus)
 
@@ -512,10 +520,8 @@ class SettingsModule(TokenMixin, QWidget):
             self._log_settings_exception(exc, "settings_map_overlay_sync_failed")
 
     @staticmethod
-    def _card_label(card) -> str:
-        title_getter = getattr(card, "card_title", None)
-        title = title_getter() if callable(title_getter) else ""
-        return str(title or type(card).__name__)
+    def _card_label(card: SettingsBaseCard) -> str:
+        return str(card.card_title() or type(card).__name__)
 
     def _show_apply_failed(self, failed: list[str]) -> None:
         try:
@@ -566,14 +572,22 @@ class SettingsModule(TokenMixin, QWidget):
             card.set_geospatial_mode_active(bool(active))
 
     def _sync_property_management_card(self) -> None:
-        card = None
-        for module_name, module_card in (self._module_cards or {}).items():
-            if str(module_name or "").strip().lower() == Module.PROPERTY.value:
-                card = module_card
-                break
+        card = self.module_card(Module.PROPERTY.value)
         if card is None:
             return
         card.set_property_management_available(bool(self._can_create_property))
+        # The property card builds its management widget only while the user may manage properties,
+        # and rebuilds it after the right is taken away and given back: connect each new one once.
+        widget = card.property_management_widget()
+        if widget is None or widget is self._property_management_widget:
+            return
+        widget.propertyLayersCreated.connect(self._on_property_layers_created)
+        self._property_management_widget = widget
+
+    def _on_property_layers_created(self, main_name: str, archive_name: str) -> None:
+        """Show the property layers a Shapefile import just created in the property card's pickers."""
+        self.sync_module_layer_dropdown(Module.PROPERTY.value, main_name, kind="main", force=True)
+        self.sync_module_layer_dropdown(Module.PROPERTY.value, archive_name, kind="archive", force=True)
 
     def _set_dirty(self, dirty: bool):
         self._pending_changes = bool(dirty)

@@ -14,7 +14,7 @@ from ...ui.module_switch_helper import ModuleSwitchHelper
 from ...constants.module_names import Module
 from ...constants.setting_placeholders import SettingDialogPlaceholders
 from ...utils.layers.geometry_edit_session import edits_through_kavitro
-from ...ui.settings_setup_guard import SettingsSetupGuard
+from ...utils.settings_setup_guard import SettingsSetupGuard
 from .project_preview_dialog import ProjectPreviewDialog
 from .projects_feature_map_controller import ProjectsFeatureMapController
 

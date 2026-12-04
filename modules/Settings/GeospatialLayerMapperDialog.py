@@ -28,6 +28,7 @@ from qgis.core import (
 )
 
 from ...Logs.python_fail_logger import PythonFailLogger
+from ...utils.layers.field_types import field_type_label
 from ...constants.file_paths import QssPaths
 from ...languages.translation_keys import TranslationKeys
 from ...ui.messages_helper import ModernMessageDialog
@@ -210,7 +211,7 @@ class GeospatialLayerMapperDialog(GeospatialLayerTransferMixin, GeospatialFieldM
             field_name = field.name()
             item = QTableWidgetItem(field_name)
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            item.setToolTip(self._field_type_label(field.type()))
+            item.setToolTip(field_type_label(field.type()))
             self._table.setItem(row_index, 0, item)
 
             source_combo = QComboBox(self._table)
@@ -230,36 +231,35 @@ class GeospatialLayerMapperDialog(GeospatialLayerTransferMixin, GeospatialFieldM
 
     def _on_accept(self) -> None:
         source_layer = self._source_combo.currentLayer() if self._source_combo is not None else None
-        if not isinstance(source_layer, QgsVectorLayer) or not source_layer.isValid():
-            ModernMessageDialog.show_warning(
-                self._lang.translate(TranslationKeys.ERROR),
-                self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_SOURCE_REQUIRED),
-                parent=self,
-            )
-            return
-        transform_problem = self._geometry_transform_problem(source_layer, self._target_layer)
-        if transform_problem:
-            ModernMessageDialog.show_warning(self._lang.translate(TranslationKeys.ERROR), transform_problem, parent=self)
-            return
-        if isinstance(self._target_layer, QgsVectorLayer) and self._target_layer.isEditable():
-            # A transfer into the user's own session would stay unsaved there, mixed with their edits.
-            ModernMessageDialog.show_warning(
-                self._lang.translate(TranslationKeys.ERROR),
-                self._lang.translate(TranslationKeys.LAYER_ALREADY_EDITING).format(layer=self._target_layer.name()),
-                parent=self,
-            )
-            return
-        if isinstance(self._target_layer, QgsVectorLayer) and source_layer.id() == self._target_layer.id():
-            ModernMessageDialog.show_warning(
-                self._lang.translate(TranslationKeys.ERROR),
-                self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_SAME_LAYER),
-                parent=self,
-            )
+        blocker = self._transfer_blocker(source_layer)
+        if blocker:
+            ModernMessageDialog.show_warning(self._lang.translate(TranslationKeys.ERROR), blocker, parent=self)
             return
 
         mapping_rows = self._collect_mapping_rows()
+        if not self._confirm_transfer(source_layer):
+            return
+
+        inserted, updated, skipped, errors = self._transfer_features(source_layer, mapping_rows)
+        self._show_transfer_result(inserted, updated, skipped, errors)
+
+    def _transfer_blocker(self, source_layer) -> str:
+        """Why the chosen source cannot be transferred into the target, or "" when it can."""
+        if not isinstance(source_layer, QgsVectorLayer) or not source_layer.isValid():
+            return self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_SOURCE_REQUIRED)
+        transform_problem = self._geometry_transform_problem(source_layer, self._target_layer)
+        if transform_problem:
+            return transform_problem
+        if isinstance(self._target_layer, QgsVectorLayer) and self._target_layer.isEditable():
+            # A transfer into the user's own session would stay unsaved there, mixed with their edits.
+            return self._lang.translate(TranslationKeys.LAYER_ALREADY_EDITING).format(layer=self._target_layer.name())
+        if isinstance(self._target_layer, QgsVectorLayer) and source_layer.id() == self._target_layer.id():
+            return self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_SAME_LAYER)
+        return ""
+
+    def _confirm_transfer(self, source_layer: QgsVectorLayer) -> bool:
         feature_count = int(source_layer.featureCount()) if source_layer is not None else 0
-        confirmed = ModernMessageDialog.ask_yes_no(
+        return ModernMessageDialog.ask_yes_no(
             self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_CONFIRM_TITLE),
             self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_CONFIRM_BODY).format(
                 source=self._layer_label(source_layer),
@@ -270,10 +270,8 @@ class GeospatialLayerMapperDialog(GeospatialLayerTransferMixin, GeospatialFieldM
             no_label=self._lang.translate(TranslationKeys.CANCEL_BUTTON),
             default=self._lang.translate(TranslationKeys.OK),
         )
-        if not confirmed:
-            return
 
-        inserted, updated, skipped, errors = self._transfer_features(source_layer, mapping_rows)
+    def _show_transfer_result(self, inserted: int, updated: int, skipped: int, errors: list[str]) -> None:
         if errors and not self._last_transfer_written:
             # Nothing reached the layer, so a second try cannot double anything: the dialog stays open.
             ModernMessageDialog.show_warning(

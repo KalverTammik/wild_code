@@ -2,11 +2,11 @@
 
 from typing import Any
 
-from qgis.PyQt.QtWidgets import QVBoxLayout,  QFrame, QWidget
+from qgis.PyQt.QtWidgets import QVBoxLayout, QFrame
 from qgis.PyQt.QtCore import pyqtSignal, QTimer
 from .SettingsBaseCard import SettingsBaseCard
 from .settings_module_card_ui import SettingsModuleCardUiMixin
-from .settings_module_preferences import SettingsModulePreferencesMixin
+from .settings_module_preferences import PREFERENCE_KINDS, PreferenceSelection, SettingsModulePreferencesMixin
 from .settings_temp_layer_flow import SettingsTempLayerMixin
 from .ModuleLabelsWidget import ModuleLabelsWidget
 from .SettingsPropertyManagement import PropertyManagementUI
@@ -79,7 +79,6 @@ class SettingsModuleCard(
         self._labels_widget: ModuleLabelsWidget | None = None
         self._orig_label_values = {}
         self._pend_label_values = {}
-        self._lazy_filter_widgets: set[QWidget] = set()
         self._project_bound = False
         self._layer_signals_connected = False
         # Saved (original) vs pending
@@ -87,14 +86,7 @@ class SettingsModuleCard(
         self._orig_archive_name = ""
         self._pend_element_name = ""
         self._pend_archive_name = ""
-        self._orig_status_preferences = set()
-        self._pend_status_preferences = set()
-        self._orig_not_started_status_preferences = set()
-        self._pend_not_started_status_preferences = set()
-        self._orig_type_preferences = set()
-        self._pend_type_preferences = set()
-        self._orig_tag_preferences = set()
-        self._pend_tag_preferences = set()
+        self._preferences: dict[str, PreferenceSelection] = {kind: PreferenceSelection() for kind in PREFERENCE_KINDS}
 
         # Filter widget references
         self._status_filter_widget: StatusFilterWidget | None = None
@@ -107,6 +99,7 @@ class SettingsModuleCard(
         self._build_ui()
 
     def _log_error(self, event: str, exc: Exception, *, extra: dict | None = None) -> None:
+        """Log under the Settings module, so the card's callers name only the event."""
         PythonFailLogger.log_exception(
             exc,
             module=Module.SETTINGS.value,
@@ -135,6 +128,10 @@ class SettingsModuleCard(
             return
         self._can_manage_properties = bool(available)
         self._sync_property_management_widget()
+
+    def property_management_widget(self) -> PropertyManagementUI | None:
+        """The property management part of the property card, when the user may manage properties."""
+        return self._property_management_widget
 
     def _sync_property_management_widget(self) -> None:
         container = self._property_management_container
@@ -275,12 +272,7 @@ class SettingsModuleCard(
             )
             self._layer_signals_connected = False
         # Clear filter widgets to release memory
-        for widget in (
-            self._status_filter_widget,
-            self._not_started_status_filter_widget,
-            self._type_filter_widget,
-            self._tags_filter_widget,
-        ):
+        for widget in self._preference_widgets().values():
             if widget is None:
                 continue
             try:
@@ -321,15 +313,11 @@ class SettingsModuleCard(
     def has_pending_changes(self) -> bool:
         el_dirty = self._pend_element_name != self._orig_element_name
         ar_dirty = self._pend_archive_name != self._orig_archive_name
-        status_dirty = self._pend_status_preferences != self._orig_status_preferences
-        not_started_status_dirty = self._pend_not_started_status_preferences != self._orig_not_started_status_preferences
-        type_dirty = bool(self.supports_types) and self._pend_type_preferences != self._orig_type_preferences
-        tag_dirty = bool(self.supports_tags) and self._pend_tag_preferences != self._orig_tag_preferences
         label_dirty = any(
             self._pend_label_values.get(k, "") != self._orig_label_values.get(k, "")
             for k in set(self._pend_label_values.keys()) | set(self._orig_label_values.keys())
         )
-        return el_dirty or ar_dirty or status_dirty or not_started_status_dirty or type_dirty or tag_dirty or label_dirty
+        return el_dirty or ar_dirty or self._has_pending_preference_changes() or label_dirty
 
     def apply(self) -> bool:
         """Save the pending values; True when every write succeeded.
@@ -461,13 +449,7 @@ class SettingsModuleCard(
             self._pend_element_name = ""
             self._pend_archive_name = ""
 
-            for _enabled, _support_key, _orig_attr, pend_attr, widget in self._preference_specs():
-                setattr(self, pend_attr, set())
-                if widget is not None:
-                    widget.set_selected_ids([], emit=False)
-            self._pend_not_started_status_preferences = set()
-            if self._not_started_status_filter_widget is not None:
-                self._not_started_status_filter_widget.set_selected_ids([], emit=False)
+            self._empty_pending_preferences()
 
             self._pend_label_values = {key: "" for key in self._orig_label_values}
             if self._labels_widget:

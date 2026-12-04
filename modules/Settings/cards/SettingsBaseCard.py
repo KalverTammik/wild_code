@@ -1,4 +1,5 @@
 from qgis.PyQt.QtWidgets import QComboBox, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QWidget
+from qgis.gui import QgsCheckableComboBox
 from ....languages.language_manager import LanguageManager
 from ....ui.theme_manager import ThemeManager
 from ....widgets.layer_tree_picker import LayerTreePicker
@@ -20,6 +21,7 @@ class SettingsBaseCard(QFrame):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self._confirm_btn = None
         self._content = None
+        self._title_text = ""
         self._build(title_text, icon_path)
         try:
             ThemeManager.apply_module_style(self, [QssPaths.BUTTONS, QssPaths.SETUP_CARD])
@@ -32,7 +34,7 @@ class SettingsBaseCard(QFrame):
 
     def card_title(self) -> str:
         """The translated card title, as shown in the card header."""
-        return getattr(self, "_title_text", "")
+        return self._title_text
 
     def _build(self, title_text: str, icon_path: str = None):
         self.lay = QVBoxLayout(self)
@@ -85,7 +87,7 @@ class SettingsBaseCard(QFrame):
     def retheme(self):
         ThemeManager.apply_module_style(self, [QssPaths.BUTTONS, QssPaths.SETUP_CARD])
         for combo in self.findChildren(QComboBox):
-            if hasattr(combo, "checkedItemsChanged"):
+            if isinstance(combo, QgsCheckableComboBox):
                 ThemeManager.apply_checkable_combo_popup_style(combo)
             else:
                 ThemeManager.apply_combo_popup_style(combo)

@@ -112,6 +112,17 @@ class SettingsProjectBaseLayersCard(
         description.setObjectName("SetupCardDescription")
         layout.addWidget(description)
 
+        layout.addWidget(self._build_geospatial_row(content))
+        layout.addWidget(self._build_toggle_row(content))
+        layout.addWidget(self._build_layers_frame(content))
+        layout.addStretch(1)
+
+        reset_btn = self.reset_button()
+        reset_btn.setToolTip(self.lang_manager.translate(TranslationKeys.RESET_ALL_SETTINGS))
+        reset_btn.setVisible(True)
+        reset_btn.clicked.connect(self._on_reset_settings)
+
+    def _build_geospatial_row(self, content: QWidget) -> QWidget:
         self._geospatial_row = QWidget(content)
         geospatial_row = QHBoxLayout(self._geospatial_row)
         geospatial_row.setContentsMargins(0, 0, 0, 0)
@@ -129,9 +140,9 @@ class SettingsProjectBaseLayersCard(
         self._geospatial_button.setProperty("btnSize", ButtonSize.SMALL)
         self._geospatial_button.clicked.connect(self._on_geospatial_button_clicked)
         geospatial_row.addWidget(self._geospatial_button)
+        return self._geospatial_row
 
-        layout.addWidget(self._geospatial_row)
-
+    def _build_toggle_row(self, content: QWidget) -> QWidget:
         self._toggle_row_widget = QWidget(content)
         toggle_row = QHBoxLayout(self._toggle_row_widget)
         toggle_row.setContentsMargins(0, 0, 0, 0)
@@ -143,8 +154,10 @@ class SettingsProjectBaseLayersCard(
         self._enabled_checkbox.stateChanged.connect(self._on_enabled_changed)
         toggle_row.addWidget(self._enabled_checkbox)
         toggle_row.addStretch(1)
-        layout.addWidget(self._toggle_row_widget)
+        return self._toggle_row_widget
 
+    def _build_layers_frame(self, content: QWidget) -> QFrame:
+        """The layer pickers, then the shared sewer field row and the mapping rows under them."""
         self._layers_frame = QFrame(content)
         layers_layout = QVBoxLayout(self._layers_frame)
         layers_layout.setContentsMargins(0, 0, 0, 0)
@@ -152,31 +165,43 @@ class SettingsProjectBaseLayersCard(
         self._layers_layout = layers_layout
 
         for key in ProjectBaseLayerKeys.ORDER:
-            row_widget = QWidget(self._layers_frame)
-            row = QHBoxLayout(row_widget)
-            row.setContentsMargins(0, 0, 0, 0)
-            row.setSpacing(8)
+            layers_layout.addWidget(self._build_layer_row(key))
 
-            label = QLabel(self.lang_manager.translate(self.LAYER_KEY_TO_TRANSLATION[key]), row_widget)
-            label.setMinimumWidth(self.LABEL_WIDTH)
-            row.addWidget(label)
+        layers_layout.addWidget(self._build_shared_sewer_field_row())
 
-            combo = self._create_layer_combobox(row_widget)
-            combo.layerChanged.connect(lambda layer, layer_key=key: self._on_layer_changed(layer_key, layer))
-            row.addWidget(combo, 1)
-            self._layer_combos[key] = combo
-            self._layer_row_widgets[key] = row_widget
+        self._mapping_rows_host = QWidget(self._layers_frame)
+        self._mapping_rows_layout = QVBoxLayout(self._mapping_rows_host)
+        self._mapping_rows_layout.setContentsMargins(0, 0, 0, 0)
+        self._mapping_rows_layout.setSpacing(6)
+        layers_layout.addWidget(self._mapping_rows_host)
+        return self._layers_frame
 
-            if key == ProjectBaseLayerKeys.SEWERPIPES:
-                self._shared_sewer_checkbox = QCheckBox(
-                    self.lang_manager.translate(TranslationKeys.SETTINGS_SHARED_SEWER_MAPPING),
-                    row_widget,
-                )
-                self._shared_sewer_checkbox.stateChanged.connect(self._on_shared_sewer_mapping_changed)
-                row.addWidget(self._shared_sewer_checkbox)
+    def _build_layer_row(self, key: str) -> QWidget:
+        row_widget = QWidget(self._layers_frame)
+        row = QHBoxLayout(row_widget)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
 
-            layers_layout.addWidget(row_widget)
+        label = QLabel(self.lang_manager.translate(self.LAYER_KEY_TO_TRANSLATION[key]), row_widget)
+        label.setMinimumWidth(self.LABEL_WIDTH)
+        row.addWidget(label)
 
+        combo = self._create_layer_combobox(row_widget)
+        combo.layerChanged.connect(lambda layer, layer_key=key: self._on_layer_changed(layer_key, layer))
+        row.addWidget(combo, 1)
+        self._layer_combos[key] = combo
+        self._layer_row_widgets[key] = row_widget
+
+        if key == ProjectBaseLayerKeys.SEWERPIPES:
+            self._shared_sewer_checkbox = QCheckBox(
+                self.lang_manager.translate(TranslationKeys.SETTINGS_SHARED_SEWER_MAPPING),
+                row_widget,
+            )
+            self._shared_sewer_checkbox.stateChanged.connect(self._on_shared_sewer_mapping_changed)
+            row.addWidget(self._shared_sewer_checkbox)
+        return row_widget
+
+    def _build_shared_sewer_field_row(self) -> QWidget:
         self._shared_sewer_field_row = QWidget(self._layers_frame)
         field_row = QHBoxLayout(self._shared_sewer_field_row)
         field_row.setContentsMargins(self.SHARED_SECTION_OFFSET, 0, 0, 0)
@@ -200,22 +225,7 @@ class SettingsProjectBaseLayersCard(
         field_row.addWidget(self._add_mapping_button)
 
         field_row.addStretch(1)
-
-        layers_layout.addWidget(self._shared_sewer_field_row)
-
-        self._mapping_rows_host = QWidget(self._layers_frame)
-        self._mapping_rows_layout = QVBoxLayout(self._mapping_rows_host)
-        self._mapping_rows_layout.setContentsMargins(0, 0, 0, 0)
-        self._mapping_rows_layout.setSpacing(6)
-        layers_layout.addWidget(self._mapping_rows_host)
-
-        layout.addWidget(self._layers_frame)
-        layout.addStretch(1)
-
-        reset_btn = self.reset_button()
-        reset_btn.setToolTip(self.lang_manager.translate(TranslationKeys.RESET_ALL_SETTINGS))
-        reset_btn.setVisible(True)
-        reset_btn.clicked.connect(self._on_reset_settings)
+        return self._shared_sewer_field_row
 
     def _create_layer_combobox(self, parent: QWidget) -> LayerTreePicker:
         combo = LayerTreePicker(parent)

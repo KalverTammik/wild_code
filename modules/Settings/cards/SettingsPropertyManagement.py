@@ -3,7 +3,7 @@
 from ....constants.button_props import ButtonVariant
 from ....utils.settings_service import SettingsService
 from qgis.utils import iface
-from qgis.PyQt.QtCore import QCoreApplication, QEventLoop
+from qgis.PyQt.QtCore import QCoreApplication, QEventLoop, pyqtSignal
 from qgis.PyQt.QtWidgets import QVBoxLayout, QHBoxLayout, QPushButton
 from qgis.core import QgsProject
 
@@ -26,6 +26,7 @@ from ....constants.module_names import Module
 from ....constants.settings_keys import SETUP_MODE_GEOSPATIAL
 from ....ui.messages_helper import ModernMessageDialog
 from ....utils.property.property_search_field_service import PropertySearchFieldService
+from ....utils.url_manager import OpenLink, loadWebpage
 from ....Logs.python_fail_logger import PythonFailLogger
 from ....ui.window_state.dialog_helpers import DialogHelpers
 from time import monotonic
@@ -34,6 +35,10 @@ from time import monotonic
 
 
 class PropertyManagementUI(SettingsBaseCard):
+    # (main_layer_name, archive_layer_name): the property layers a Shapefile import just created
+    # and saved as the module's layers; the Settings view shows them in its layer pickers.
+    propertyLayersCreated = pyqtSignal(str, str)
+
     def __init__(self, lang_manager: LanguageManager):
         super().__init__(
             lang_manager,
@@ -278,7 +283,6 @@ class PropertyManagementUI(SettingsBaseCard):
     @staticmethod
     def _handle_maa_amet_page():
         """Open the Maa-Amet page for cadastral data; a failed open is shown, not only logged."""
-        from ....utils.url_manager import OpenLink, loadWebpage
         url = OpenLink().maa_amet
         if loadWebpage.open_webpage(url):
             return
@@ -294,7 +298,7 @@ class PropertyManagementUI(SettingsBaseCard):
         if result.success:
             self._invalidate_shp_feature_cache()
             if result.bootstrap_created:
-                self._sync_bootstrapped_property_layers()
+                self._announce_bootstrapped_property_layers()
             self._update_button_states()
         elif result.status == SHPLoadStatus.FAILED:
             ModernMessageDialog.show_warning(
@@ -302,37 +306,13 @@ class PropertyManagementUI(SettingsBaseCard):
                 result.error_message,
             )
 
-    @staticmethod
-    def _sync_bootstrapped_property_layers() -> None:
-        main_name = SettingsService().module_main_layer_name(Module.PROPERTY.value) or ""
-        archive_name = SettingsService().module_archive_layer_name(Module.PROPERTY.value) or ""
+    def _announce_bootstrapped_property_layers(self) -> None:
+        settings = SettingsService()
+        main_name = settings.module_main_layer_name(Module.PROPERTY.value) or ""
+        archive_name = settings.module_archive_layer_name(Module.PROPERTY.value) or ""
         if not main_name or not archive_name:
             return
-        try:
-            from ....dialog import PluginDialog
-
-            dialog = PluginDialog.get_instance() if PluginDialog else None
-            settings_module = dialog.settingsModule if dialog else None
-            if settings_module is None:
-                return
-            settings_module.sync_module_layer_dropdown(
-                Module.PROPERTY.value,
-                main_name,
-                kind="main",
-                force=True,
-            )
-            settings_module.sync_module_layer_dropdown(
-                Module.PROPERTY.value,
-                archive_name,
-                kind="archive",
-                force=True,
-            )
-        except Exception as exc:  # cross-view call into the plugin dialog and Settings view, after an import: must not escape
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.SETTINGS.value,
-                event="settings_property_bootstrap_sync_failed",
-            )
+        self.propertyLayersCreated.emit(main_name, archive_name)
 
     def _on_generate_search_field_clicked(self):
         main_layer = ActiveLayersHelper.resolve_main_property_layer(dialogs=ModernMessageDialog)

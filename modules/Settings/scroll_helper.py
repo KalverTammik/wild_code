@@ -1,72 +1,73 @@
 from __future__ import annotations
-from typing import TYPE_CHECKING
+from typing import Any, Protocol
 
 from qgis.PyQt.QtCore import QTimer
+from qgis.PyQt.QtWidgets import QScrollArea, QWidget
 from ...Logs.python_fail_logger import PythonFailLogger
 from ...constants.module_names import Module
 
 
-if TYPE_CHECKING:
-    from ...modules.Settings.SettingsUI import SettingsModule
+class _ScrollView(Protocol):
+    """What the scroll needs from the Settings view (SettingsModule)."""
+
+    def is_token_active(self, token: Any) -> bool: ...
+    def module_card(self, module_key: str) -> QWidget | None: ...
+
 
 class SettingsScrollHelper:
     @staticmethod
-    def scroll_to_module(settings_module: "SettingsModule", module_key: str, *, attempt: int = 0, max_attempts: int = 6) -> None:
-        """Center the scroll area on the given module card. Retries while data loads."""
+    def scroll_to_module(
+        view: _ScrollView,
+        module_key: str,
+        *,
+        scroll_area: QScrollArea,
+        attempt: int = 0,
+        max_attempts: int = 6,
+    ) -> None:
+        """Center scroll_area on the module's card in view. Retries while data loads."""
 
-        if not module_key or settings_module is None:
+        if not module_key or view is None:
             return
 
-        if not settings_module.is_token_active(None):
+        if not view.is_token_active(None):
             return
 
         # Only look the card up: building and activating cards belongs to the user-data flow
         # (SettingsModule._on_user_payload_ready), which resolves a pending focus itself.
-        # Locate the target card
-        target_card = None
-        for name, card in settings_module._module_cards.items():
-            if str(name).lower() == str(module_key).lower():
-                target_card = card
-                break
+        target_card = view.module_card(module_key)
+
+        def _retry() -> None:
+            SettingsScrollHelper.scroll_to_module(
+                view,
+                module_key,
+                scroll_area=scroll_area,
+                attempt=attempt + 1,
+                max_attempts=max_attempts,
+            )
 
         # Retry while cards load (e.g., async user fetch)
         if not target_card:
             if attempt >= max_attempts:
                 return
-            QTimer.singleShot(
-                150,
-                lambda: SettingsScrollHelper.scroll_to_module(
-                    settings_module,
-                    module_key,
-                    attempt=attempt + 1,
-                    max_attempts=max_attempts,
-                ),
-            )
+            QTimer.singleShot(150, _retry)
             return
 
         def _scroll():
             try:
-                if not settings_module.is_token_active(None):
+                if not view.is_token_active(None):
                     return
-                viewport_h = settings_module.scroll_area.viewport().height()
-                container_h = settings_module.cards_container.height()
+                cards_container = scroll_area.widget()
+                viewport_h = scroll_area.viewport().height()
+                container_h = cards_container.height()
                 if viewport_h == 0 or container_h == 0:
                     if attempt < max_attempts:
-                        QTimer.singleShot(
-                            150,
-                            lambda: SettingsScrollHelper.scroll_to_module(
-                                settings_module,
-                                module_key,
-                                attempt=attempt + 1,
-                                max_attempts=max_attempts,
-                            ),
-                        )
+                        QTimer.singleShot(150, _retry)
                     return
 
-                center_y = target_card.mapTo(settings_module.cards_container, target_card.rect().center()).y()
+                center_y = target_card.mapTo(cards_container, target_card.rect().center()).y()
                 offset = max(0, center_y - (viewport_h // 2))
 
-                bar = settings_module.scroll_area.verticalScrollBar()
+                bar = scroll_area.verticalScrollBar()
                 if bar:
                     bar.setValue(offset)
                 target_card.setFocus()

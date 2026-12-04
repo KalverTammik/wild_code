@@ -10,6 +10,7 @@ from qgis.PyQt.QtCore import QMetaType
 from qgis.core import QgsVectorLayer
 
 
+
 class GeospatialFieldMatchingMixin:
     """Mixed into GeospatialLayerMapperDialog; holds no state of its own."""
 
@@ -78,22 +79,4 @@ class GeospatialFieldMatchingMixin:
             return True
         return target_type == source_type
 
-    @staticmethod
-    def _field_type_label(field_type) -> str:
-        integer_types = {
-            QMetaType.Type.Int,
-            QMetaType.Type.LongLong,
-            QMetaType.Type.UInt,
-            QMetaType.Type.ULongLong,
-        }
-        if field_type in integer_types:
-            return "Integer"
-        if field_type == QMetaType.Type.QString:
-            return "Text"
-        if field_type == QMetaType.Type.Bool:
-            return "Boolean"
-        if field_type == QMetaType.Type.QDateTime:
-            return "DateTime"
-        if field_type == QMetaType.Type.QDate:
-            return "Date"
-        return str(field_type)
+    # GeospatialLayerMapperDialog reads the label through this name; the label itself is shared.

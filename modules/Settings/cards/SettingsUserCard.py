@@ -26,7 +26,18 @@ class UserSettingsCard(SettingsBaseCard):
         cl.setContentsMargins(0, 0, 0, 0)
         cl.setSpacing(8)  # Slightly increased spacing for better visual separation
 
-        user_info_card = QFrame(cw)
+        cl.addWidget(self._build_user_info_section(cw))
+        cl.addWidget(self._build_module_access_section(cw))
+        cl.addWidget(self._build_map_overlay_section(cw))
+
+        # Internal state
+        self._check_by_module = {}
+        self._pill_click_targets = {}
+        self._update_permissions = {}
+
+    # ---------- UI building ----------
+    def _build_user_info_section(self, parent) -> QFrame:
+        user_info_card = QFrame(parent)
         user_info_card.setObjectName("SettingsMainInfoCard")
 
         # Two-column layout for user info
@@ -34,12 +45,15 @@ class UserSettingsCard(SettingsBaseCard):
         user_info_main_layout.setContentsMargins(6, 6, 6, 6)
         user_info_main_layout.setSpacing(10)  # Space between columns
 
+        placeholder = self.lang_manager.translate(TranslationKeys.LOADING)
+        user_info_main_layout.addLayout(self._build_identity_column(user_info_card, placeholder))
+        user_info_main_layout.addLayout(self._build_roles_column(user_info_card, placeholder))
+        return user_info_card
+
+    def _build_identity_column(self, user_info_card, placeholder: str) -> QVBoxLayout:
         # Left column: Basic user info
         left_column = QVBoxLayout()
         left_column.setSpacing(4)
-
-        placeholder = self.lang_manager.translate(TranslationKeys.LOADING)
-
 
         # Name prominently displayed
         self.lbl_name = QLabel(self.lang_manager.translate(TranslationKeys.NAME) + ": —", user_info_card)
@@ -54,8 +68,9 @@ class UserSettingsCard(SettingsBaseCard):
         left_column.addWidget(self.lbl_email)
 
         left_column.addStretch(1)  # Push content to top
-        user_info_main_layout.addLayout(left_column)
+        return left_column
 
+    def _build_roles_column(self, user_info_card, placeholder: str) -> QVBoxLayout:
         # Right column: Roles
         right_column = QVBoxLayout()
         right_column.setSpacing(4)
@@ -72,12 +87,11 @@ class UserSettingsCard(SettingsBaseCard):
         right_column.addWidget(self.lbl_roles)
 
         right_column.addStretch(1)  # Push content to top
-        user_info_main_layout.addLayout(right_column)
+        return right_column
 
-        cl.addWidget(user_info_card)
-
-        # ---------- Module access (pills with checkboxes) ----------
-        module_access_frame = QFrame(cw)
+    def _build_module_access_section(self, parent) -> QFrame:
+        """Module access (pills with checkboxes); the pills are added by build_and_set_access_controls."""
+        module_access_frame = QFrame(parent)
         module_access_frame.setObjectName("SetupCard")
 
         module_access_layout = QVBoxLayout(module_access_frame)
@@ -112,11 +126,10 @@ class UserSettingsCard(SettingsBaseCard):
         # QButtonGroup for preferred module
         self._preferred_group = QButtonGroup(self)
         self._preferred_group.setExclusive(True)
+        return module_access_frame
 
-        cl.addWidget(module_access_frame)
-
-        # ---------- Map overlay tools ----------
-        self.map_overlay_frame = QFrame(cw)
+    def _build_map_overlay_section(self, parent) -> QFrame:
+        self.map_overlay_frame = QFrame(parent)
         self.map_overlay_frame.setObjectName("SetupCard")
         map_overlay_layout = QVBoxLayout(self.map_overlay_frame)
         map_overlay_layout.setContentsMargins(6, 6, 6, 6)
@@ -150,18 +163,17 @@ class UserSettingsCard(SettingsBaseCard):
         )
         self.map_search_checkbox.toggled.connect(self.mapSearchChanged.emit)
         map_overlay_layout.addWidget(self.map_search_checkbox)
-
-        cl.addWidget(self.map_overlay_frame)
-
-        # Internal state
-        self._check_by_module = {}
-        self._pill_click_targets = {}
-        self._update_permissions = {}
+        return self.map_overlay_frame
 
     # ---------- Public API (SettingsUI uses these) ----------
 
-
     def build_and_set_access_controls(self, access_map: dict):
+        self._clear_access_controls()
+        for module_name, has_access in self._access_module_items(access_map):
+            self.access_layout.addWidget(self._build_access_pill(module_name, has_access))
+        self.access_layout.addStretch(1)
+
+    def _clear_access_controls(self) -> None:
         # Clear previous pills and checks
         self._clear_layout(self.access_layout)
         for btn in list(self._preferred_group.buttons()):
@@ -169,6 +181,9 @@ class UserSettingsCard(SettingsBaseCard):
         self._check_by_module.clear()
         self._reset_click_targets()
 
+    @staticmethod
+    def _access_module_items(access_map: dict) -> list[tuple[str, bool]]:
+        """Home first, then each named module once, in the access map's order."""
         module_items = [(Module.HOME.value, True)]
         seen_modules = {Module.HOME.value}
         for module_name, has_access in (access_map or {}).items():
@@ -177,55 +192,51 @@ class UserSettingsCard(SettingsBaseCard):
                 continue
             seen_modules.add(module_key)
             module_items.append((module_key, bool(has_access)))
+        return module_items
 
-        # Build new pills
-        for module_name, has_access in module_items:
+    def _build_access_pill(self, module_name: str, has_access: bool) -> QFrame:
+        """One pill: the preferred-module checkbox and the module name, struck out without access."""
+        pill = QFrame(self.access_container)
+        pill.setObjectName("AccessPill")
+        pill.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # allows focus ring via :focus-within
+        hl = QHBoxLayout(pill)
+        hl.setContentsMargins(2, 2, 2, 2)  # Consistent padding with roles pills
+        hl.setSpacing(6)
 
-            pill = QFrame(self.access_container)
-            pill.setObjectName("AccessPill")
-            pill.setFocusPolicy(Qt.FocusPolicy.StrongFocus)  # allows focus ring via :focus-within
-            hl = QHBoxLayout(pill)
-            hl.setContentsMargins(2, 2, 2, 2)  # Consistent padding with roles pills
-            hl.setSpacing(6)
+        chk = QCheckBox(pill)
+        # Keep old objectName so existing QSS (written for radios) continues to apply
+        chk.setObjectName("PreferredModulecb")
+        chk.setEnabled(bool(has_access))
+        chk.setProperty("moduleName", module_name)
+        chk.toggled.connect(lambda checked, btn=chk: self._on_pref_toggled(btn, checked))
+        self._preferred_group.addButton(chk)
 
-            chk = QCheckBox(pill)
-            # Keep old objectName so existing QSS (written for radios) continues to apply
-            chk.setObjectName("PreferredModulecb")
-            chk.setEnabled(bool(has_access))
-            chk.setProperty("moduleName", module_name)
-            chk.toggled.connect(lambda checked, btn=chk: self._on_pref_toggled(btn, checked))
-            self._preferred_group.addButton(chk)
+        label_text = self.lang_manager.translate_module_name(module_name)
 
-            label_text = self.lang_manager.translate_module_name(module_name)
+        txt = QLabel(label_text, pill)
 
-            txt = QLabel(label_text, pill)
+        # QSS properties for coloring
+        pill.setProperty("active", bool(has_access))
+        pill.setProperty("inactive", not has_access)
+        pill.style().unpolish(pill)
+        pill.style().polish(pill)
 
-            # QSS properties for coloring
-            pill.setProperty("active", bool(has_access))
-            pill.setProperty("inactive", not has_access)
-            pill.style().unpolish(pill)
-            pill.style().polish(pill)
+        # Strike text if no access
+        f = txt.font()
+        f.setStrikeOut(not has_access)
+        txt.setFont(f)
 
-            # Strike text if no access
-            f = txt.font()
-            f.setStrikeOut(not has_access)
-            txt.setFont(f)
+        hl.addWidget(chk, 0)
+        hl.addWidget(txt, 0)
+        hl.addStretch(1)
 
-            hl.addWidget(chk, 0)
-            hl.addWidget(txt, 0)
+        # Make pill and its label clickable to select
+        if has_access:
+            self._register_click_target(pill, chk)
+            self._register_click_target(txt, chk)
 
-            # Module access is now handled through ModuleCard - no settings button needed
-            hl.addStretch(1)
-
-            # Make pill and its label clickable to select
-            if has_access:
-                self._register_click_target(pill, chk)
-                self._register_click_target(txt, chk)
-
-            self._check_by_module[module_name] = chk
-            self.access_layout.addWidget(pill)
-
-        self.access_layout.addStretch(1)
+        self._check_by_module[module_name] = chk
+        return pill
 
     def set_preferred(self, module_name):
         # Programmatic single-selection with checkboxes

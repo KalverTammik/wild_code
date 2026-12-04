@@ -127,7 +127,7 @@ class ModuleCardKeepsFailedValuesPendingTest(_LoggedCase):
         self.card = SettingsModuleCard(LANG, "works", "Tööd", supports_tags=True, logic=self.logic)
         self.addCleanup(self.card.deleteLater)
         self.card._pend_element_name = "new-layer"
-        self.card._pend_tag_preferences = {"t"}
+        self.card._preferences[ModuleSupports.TAGS.value].pending = {"t"}
         self.card._orig_label_values = {"a": "old"}
         self.card._pend_label_values = {"a": "new"}
 
@@ -136,7 +136,7 @@ class ModuleCardKeepsFailedValuesPendingTest(_LoggedCase):
         self.assertFalse(self.card.apply())
         self.assertEqual(self.card._orig_element_name, "")
         self.assertEqual(self.card._pend_element_name, "new-layer")
-        self.assertEqual(self.card._orig_tag_preferences, set())
+        self.assertEqual(self.card._preferences[ModuleSupports.TAGS.value].original, set())
         self.assertEqual(self.card._orig_label_values, {"a": "old"})
         self.assertTrue(self.card.has_pending_changes())
         # The other values were still written, so the next Confirm only has to retry.
@@ -162,7 +162,7 @@ class ModuleCardKeepsFailedValuesPendingTest(_LoggedCase):
             getattr(self.logic, name).return_value = True
         self.assertTrue(self.card.apply())
         self.assertEqual(self.card._orig_element_name, "new-layer")
-        self.assertEqual(self.card._orig_tag_preferences, {"t"})
+        self.assertEqual(self.card._preferences[ModuleSupports.TAGS.value].original, {"t"})
         self.assertFalse(self.card.has_pending_changes())
 
 

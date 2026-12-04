@@ -9,7 +9,6 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -21,8 +20,8 @@ from Kavitro_dev.constants.module_names import ModuleSupports
 from Kavitro_dev.constants.setting_placeholders import SettingDialogPlaceholders
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import TranslationKeys
-from Kavitro_dev.ui import settings_setup_guard as guard_module
-from Kavitro_dev.ui.settings_setup_guard import SettingsSetupGuard
+from Kavitro_dev.utils import settings_setup_guard as guard_module
+from Kavitro_dev.utils.settings_setup_guard import SettingsSetupGuard
 
 SOURCE = SettingDialogPlaceholders.PROJECTS_SOURCE_FOLDER
 TARGET = SettingDialogPlaceholders.PROJECTS_TARGET_FOLDER
@@ -75,9 +74,7 @@ class _GuardCase(unittest.TestCase):
         self.modules: dict[str, dict] = {}
         self.settings = _FakeSettings()
         self.not_started: list[str] = []
-        manager = SimpleNamespace(modules=self.modules)
         for patcher in (
-            patch.object(guard_module, "ModuleManager", lambda: manager),
             patch.object(guard_module, "SettingsLogic", lambda: self.settings),
             patch.object(
                 guard_module.ProjectBoardStatusRules,
@@ -88,8 +85,15 @@ class _GuardCase(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def registration(self, key) -> dict | None:
+        # The caller looks the registration up the way ModuleManager().modules is keyed.
+        return self.modules.get(str(key or "").strip().lower())
+
     def missing(self, key: str = "works", **kwargs) -> list[str]:
-        return SettingsSetupGuard.missing_requirements(key, **kwargs)
+        return SettingsSetupGuard.missing_requirements(key, self.registration(key), **kwargs)
+
+    def is_ready(self, key: str = "works", **kwargs) -> bool:
+        return SettingsSetupGuard.is_ready(key, self.registration(key), **kwargs)
 
 
 class ModulesThatNeedNoSetupTest(_GuardCase):
@@ -98,8 +102,15 @@ class ModulesThatNeedNoSetupTest(_GuardCase):
         self.modules["settings"] = _registration()
         for key in ("home", "HOME", "settings", " Settings ", "", None, "no-such-module"):
             with self.subTest(key=key):
-                self.assertEqual(SettingsSetupGuard.missing_requirements(key), [])
-                self.assertTrue(SettingsSetupGuard.is_ready(key))
+                self.assertEqual(self.missing(key), [])
+                self.assertTrue(self.is_ready(key))
+
+    def test_home_and_settings_need_nothing_even_with_a_registration_that_asks_for_layers(self) -> None:
+        demanding = _registration(supports_archive_layer=True, supports_tags=True)
+        for key in ("home", "settings"):
+            with self.subTest(key=key):
+                self.assertEqual(SettingsSetupGuard.missing_requirements(key, demanding), [])
+        self.assertEqual(self.settings.layer_calls, [])
         # Not even the saved settings are read for them.
         self.assertEqual(self.settings.layer_calls, [])
 
@@ -109,7 +120,7 @@ class LayersTest(_GuardCase):
         self.modules["works"] = _registration()
 
         self.assertEqual(self.missing(), ["main-layer"])
-        self.assertFalse(SettingsSetupGuard.is_ready("works"))
+        self.assertFalse(self.is_ready("works"))
 
     def test_a_blank_layer_id_counts_as_missing(self) -> None:
         self.modules["works"] = _registration()
@@ -122,7 +133,7 @@ class LayersTest(_GuardCase):
         self.settings.layers["element"] = "layer-1"
 
         self.assertEqual(self.missing(), [])
-        self.assertTrue(SettingsSetupGuard.is_ready("works"))
+        self.assertTrue(self.is_ready("works"))
 
     def test_the_archive_layer_is_asked_only_from_a_module_that_has_one(self) -> None:
         self.settings.layers["element"] = "layer-1"
@@ -230,8 +241,8 @@ class ModuleLabelsTest(_GuardCase):
         self.assertEqual(self.missing("project", include_project_folder_labels=False), ["label:contact"])
 
         self.settings.labels["contact"] = "Mari"
-        self.assertFalse(SettingsSetupGuard.is_ready("project"))
-        self.assertTrue(SettingsSetupGuard.is_ready("project", include_project_folder_labels=False))
+        self.assertFalse(self.is_ready("project"))
+        self.assertTrue(self.is_ready("project", include_project_folder_labels=False))
 
 
 class ProjectFolderSettingsTest(_GuardCase):

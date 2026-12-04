@@ -39,22 +39,27 @@ class _Timers:
 
 
 class _FakeView:
-    """The parts of SettingsModule the scroll uses."""
+    """The parts of SettingsModule the scroll uses, and its scroll area (passed to the scroll on its own)."""
 
     def __init__(self, *, viewport_height: int = 400, container_height: int = 2000) -> None:
         self.active = True
-        self._module_cards: dict = {}
+        self.cards: dict = {}
         self.viewport = Mock()
         self.viewport.height.return_value = viewport_height
         self.bar = Mock()
+        self.cards_container = Mock()
+        self.cards_container.height.return_value = container_height
         self.scroll_area = Mock()
         self.scroll_area.viewport.return_value = self.viewport
         self.scroll_area.verticalScrollBar.return_value = self.bar
-        self.cards_container = Mock()
-        self.cards_container.height.return_value = container_height
+        self.scroll_area.widget.return_value = self.cards_container
 
     def is_token_active(self, _token) -> bool:
         return self.active
+
+    def module_card(self, module_key):
+        # Matched case-insensitively, like SettingsModule.module_card.
+        return {name.lower(): card for name, card in self.cards.items()}.get(module_key.lower())
 
 
 def _card_centred_at(y: int) -> Mock:
@@ -78,9 +83,9 @@ class _ScrollCase(unittest.TestCase):
 class ScrollCentresTheCardTest(_ScrollCase):
     def test_the_card_is_centred_in_the_view_and_focused(self) -> None:
         card = _card_centred_at(900)
-        self.view._module_cards = {"Works": card}
+        self.view.cards = {"Works": card}
 
-        SettingsScrollHelper.scroll_to_module(self.view, "WORKS")
+        SettingsScrollHelper.scroll_to_module(self.view, "WORKS", scroll_area=self.view.scroll_area)
 
         # The first attempt gives the layout a moment before measuring.
         self.assertEqual(self.timers.run_next(), 150)
@@ -92,9 +97,9 @@ class ScrollCentresTheCardTest(_ScrollCase):
 
     def test_a_card_near_the_top_does_not_scroll_above_the_start(self) -> None:
         card = _card_centred_at(50)
-        self.view._module_cards = {"works": card}
+        self.view.cards = {"works": card}
 
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        SettingsScrollHelper.scroll_to_module(self.view, "works", scroll_area=self.view.scroll_area)
         self.timers.run_next()
 
         self.view.bar.setValue.assert_called_once_with(0)
@@ -102,10 +107,10 @@ class ScrollCentresTheCardTest(_ScrollCase):
 
     def test_the_card_is_focused_even_without_a_scroll_bar(self) -> None:
         card = _card_centred_at(900)
-        self.view._module_cards = {"works": card}
+        self.view.cards = {"works": card}
         self.view.scroll_area.verticalScrollBar.return_value = None
 
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        SettingsScrollHelper.scroll_to_module(self.view, "works", scroll_area=self.view.scroll_area)
         self.timers.run_next()
 
         card.setFocus.assert_called_once_with()
@@ -114,10 +119,10 @@ class ScrollCentresTheCardTest(_ScrollCase):
 class ScrollWaitsForASizedViewTest(_ScrollCase):
     def test_an_unsized_view_is_retried_and_the_card_is_focused_once_it_has_a_size(self) -> None:
         card = _card_centred_at(900)
-        self.view._module_cards = {"works": card}
+        self.view.cards = {"works": card}
         self.view.viewport.height.return_value = 0
 
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        SettingsScrollHelper.scroll_to_module(self.view, "works", scroll_area=self.view.scroll_area)
         self.timers.run_next()  # measures: no size yet
 
         card.setFocus.assert_not_called()
@@ -133,10 +138,10 @@ class ScrollWaitsForASizedViewTest(_ScrollCase):
 
     def test_an_empty_container_counts_as_unsized(self) -> None:
         card = _card_centred_at(900)
-        self.view._module_cards = {"works": card}
+        self.view.cards = {"works": card}
         self.view.cards_container.height.return_value = 0
 
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        SettingsScrollHelper.scroll_to_module(self.view, "works", scroll_area=self.view.scroll_area)
         self.timers.run_next()
 
         card.setFocus.assert_not_called()
@@ -144,10 +149,10 @@ class ScrollWaitsForASizedViewTest(_ScrollCase):
 
     def test_a_view_that_never_gets_a_size_stops_retrying(self) -> None:
         card = _card_centred_at(900)
-        self.view._module_cards = {"works": card}
+        self.view.cards = {"works": card}
         self.view.viewport.height.return_value = 0
 
-        SettingsScrollHelper.scroll_to_module(self.view, "works", max_attempts=2)
+        SettingsScrollHelper.scroll_to_module(self.view, "works", scroll_area=self.view.scroll_area, max_attempts=2)
         runs = 0
         while self.timers.queue and runs < 20:
             self.timers.run_next()
@@ -162,24 +167,24 @@ class ScrollWaitsForASizedViewTest(_ScrollCase):
 
 class ScrollStopsWhenTheViewIsGoneTest(_ScrollCase):
     def test_no_module_or_no_view_does_nothing(self) -> None:
-        SettingsScrollHelper.scroll_to_module(self.view, "")
-        SettingsScrollHelper.scroll_to_module(None, "works")
+        SettingsScrollHelper.scroll_to_module(self.view, "", scroll_area=self.view.scroll_area)
+        SettingsScrollHelper.scroll_to_module(None, "works", scroll_area=self.view.scroll_area)
 
         self.assertEqual(self.timers.queue, [])
 
     def test_an_inactive_view_neither_looks_nor_schedules(self) -> None:
         self.view.active = False
-        self.view._module_cards = {"works": _card_centred_at(900)}
+        self.view.cards = {"works": _card_centred_at(900)}
 
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        SettingsScrollHelper.scroll_to_module(self.view, "works", scroll_area=self.view.scroll_area)
 
         self.assertEqual(self.timers.queue, [])
 
     def test_leaving_settings_before_the_scroll_runs_leaves_the_card_alone(self) -> None:
         card = _card_centred_at(900)
-        self.view._module_cards = {"works": card}
+        self.view.cards = {"works": card}
 
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        SettingsScrollHelper.scroll_to_module(self.view, "works", scroll_area=self.view.scroll_area)
         self.view.active = False
         self.timers.run_next()
 
@@ -191,9 +196,9 @@ class ScrollStopsWhenTheViewIsGoneTest(_ScrollCase):
         card = _card_centred_at(900)
         error = RuntimeError("wrapped C/C++ object of type SettingsModuleCard has been deleted")
         card.mapTo.side_effect = error
-        self.view._module_cards = {"works": card}
+        self.view.cards = {"works": card}
 
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        SettingsScrollHelper.scroll_to_module(self.view, "works", scroll_area=self.view.scroll_area)
         self.timers.run_next()
 
         self.log.assert_called_once()
@@ -204,10 +209,10 @@ class ScrollStopsWhenTheViewIsGoneTest(_ScrollCase):
 
     def test_any_other_scroll_failure_is_logged_as_a_failed_scroll(self) -> None:
         card = _card_centred_at(900)
-        self.view._module_cards = {"works": card}
+        self.view.cards = {"works": card}
         self.view.bar.setValue.side_effect = TypeError("bad value")
 
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        SettingsScrollHelper.scroll_to_module(self.view, "works", scroll_area=self.view.scroll_area)
         self.timers.run_next()
 
         self.assertEqual(self.log.call_args.kwargs["event"], "settings_scroll_to_module_failed")

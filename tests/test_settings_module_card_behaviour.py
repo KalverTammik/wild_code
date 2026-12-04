@@ -30,11 +30,14 @@ from Kavitro_dev.constants.setting_placeholders import SettingDialogPlaceholders
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.modules.Settings.cards import SettingsModuleCard as card_module
 from Kavitro_dev.modules.Settings.cards.SettingsModuleCard import SettingsModuleCard
+from Kavitro_dev.modules.Settings.cards.settings_module_preferences import NOT_STARTED_STATUSES as NOT_STARTED
 from Kavitro_dev.modules.projects.projects_entry import ProjectsTempLayerHelper
 from Kavitro_dev.modules.works.works_entry import WorksTempLayerHelper
 from Kavitro_dev.ui.messages_helper import ModernMessageDialog
 from Kavitro_dev.utils.MapTools.MapHelpers import MapHelpers
 from Kavitro_dev.utils.project_board_status_rules import ProjectBoardStatusRules
+
+STATUSES, TAGS, TYPES = ModuleSupports.STATUSES.value, ModuleSupports.TAGS.value, ModuleSupports.TYPES.value
 
 _APP = QgsApplication.instance() or QgsApplication([], False)
 if QgsApplication.instance() is _APP:
@@ -439,7 +442,6 @@ class UnsavedSettingsReturnTest(_CardTest):
         self.leave_and_return()
 
         self.widgets[0].ensure_loaded.assert_not_called()
-        self.assertIn(self.widgets[0], self.card._lazy_filter_widgets)
         QCoreApplication.sendEvent(self.widgets[0], _left_click())
         self.widgets[0].ensure_loaded.assert_called_once_with()
 
@@ -460,12 +462,12 @@ class LateActivationKeepsEditsTest(_CardTest):
 
     def test_a_change_made_before_the_late_activation_is_kept(self):
         self.card.on_settings_activate()
-        self.card._pend_status_preferences = {"5"}
+        self.card._preferences[STATUSES].pending = {"5"}
         self.card._pend_label_values = {"folder": "C:/projektid"}
 
         self.card.on_settings_activate()
 
-        self.assertEqual(self.card._pend_status_preferences, {"5"})
+        self.assertEqual(self.card._preferences[STATUSES].pending, {"5"})
         self.assertEqual(self.card._pend_label_values, {"folder": "C:/projektid"})
         self.assertTrue(self.card.has_pending_changes())
 
@@ -530,44 +532,47 @@ class PreferencesTest(_CardTest):
 
     def test_activate_loads_every_preference_and_only_loads_widgets_with_saved_ids(self):
         self.card.on_settings_activate()
-        self.assertEqual(self.card._orig_status_preferences, {"1"})
-        self.assertEqual(self.card._pend_tag_preferences, {"t"})
-        self.assertEqual(self.card._orig_type_preferences, {5})
-        self.assertEqual(self.card._orig_not_started_status_preferences, {"9"})
+        self.assertEqual(self.card._preferences[STATUSES].original, {"1"})
+        self.assertEqual(self.card._preferences[TAGS].pending, {"t"})
+        self.assertEqual(self.card._preferences[TYPES].original, {5})
+        self.assertEqual(self.card._preferences[NOT_STARTED].original, {"9"})
         for widget in self._widgets():
             widget.ensure_loaded.assert_called_once_with()
         self.assertFalse(self.card.has_pending_changes())
 
     def test_filter_loads_its_data_on_first_focus_only(self):
         widget = self.card._type_filter_widget
-        self.assertIn(widget, self.card._lazy_filter_widgets)
         QCoreApplication.sendEvent(widget, QFocusEvent(QEvent.Type.FocusIn))
         QCoreApplication.sendEvent(widget, QFocusEvent(QEvent.Type.FocusIn))
         widget.ensure_loaded.assert_called_once_with()
-        self.assertNotIn(widget, self.card._lazy_filter_widgets)
-        self.assertIn(self.card._status_filter_widget, self.card._lazy_filter_widgets)
+        # The other lists still wait for their own first touch.
+        status = self.card._status_filter_widget
+        status.ensure_loaded.assert_not_called()
+        QCoreApplication.sendEvent(status, QFocusEvent(QEvent.Type.FocusIn))
+        status.ensure_loaded.assert_called_once_with()
 
     def test_a_failing_lazy_load_is_logged(self):
         widget = self.card._tags_filter_widget
         widget.ensure_loaded.side_effect = RuntimeError("no session")
         QCoreApplication.sendEvent(widget, _left_click())
-        self.assertEqual(self.log.call_args.kwargs["event"], "settings_module_filter_lazy_load_failed")
-        self.assertNotIn(widget, self.card._lazy_filter_widgets)
+        self.assertEqual(self.log.call_args.kwargs["event"], "filter_load_on_use_failed")
+        QCoreApplication.sendEvent(widget, _left_click())
+        widget.ensure_loaded.assert_called_once_with()
 
     def test_selection_changes_are_pending_and_normalized(self):
         self.card.on_settings_activate()
         self.card._on_preference_selection_changed(support_key=ModuleSupports.STATUSES.value, widget=None, ids=[1, 2])
         self.card._on_preference_selection_changed(support_key=ModuleSupports.TYPES.value, widget=None, ids=[7])
         self.card._on_not_started_status_selection_changed(ids=[" 3 ", "", None])
-        self.assertEqual(self.card._pend_status_preferences, {"1", "2"})
-        self.assertEqual(self.card._pend_type_preferences, {7})
-        self.assertEqual(self.card._pend_not_started_status_preferences, {"3", "None"})
+        self.assertEqual(self.card._preferences[STATUSES].pending, {"1", "2"})
+        self.assertEqual(self.card._preferences[TYPES].pending, {7})
+        self.assertEqual(self.card._preferences[NOT_STARTED].pending, {"3", "None"})
         self.assertTrue(self.card.has_pending_changes())
 
     def test_widget_signal_feeds_the_pending_set(self):
         self.card.on_settings_activate()
         self.card._tags_filter_widget.selectionChanged.emit(["Tag"], [1, "y"])
-        self.assertEqual(self.card._pend_tag_preferences, {"1", "y"})
+        self.assertEqual(self.card._preferences[TAGS].pending, {"1", "y"})
 
     def test_selection_failure_is_logged_per_preference(self):
         widget = Mock()
@@ -585,8 +590,8 @@ class PreferencesTest(_CardTest):
 
     def test_apply_saves_only_what_changed(self):
         self.card.on_settings_activate()
-        self.card._pend_tag_preferences = {"t", "u"}
-        self.card._pend_not_started_status_preferences = {"4"}
+        self.card._preferences[TAGS].pending = {"t", "u"}
+        self.card._preferences[NOT_STARTED].pending = {"4"}
         widget = self.card._not_started_status_filter_widget
         widget.selected_ids = Mock(return_value=["4"])
         widget.selected_texts = Mock(return_value=["Four"])
@@ -597,13 +602,13 @@ class PreferencesTest(_CardTest):
             SettingDialogPlaceholders.PROJECT_BOARD_NOT_STARTED_STATUSES,
             ProjectBoardStatusRules.serialize_not_started_status_rows(["4"], ["Four"]),
         )
-        self.assertEqual(self.card._orig_tag_preferences, {"t", "u"})
-        self.assertEqual(self.card._orig_not_started_status_preferences, {"4"})
+        self.assertEqual(self.card._preferences[TAGS].original, {"t", "u"})
+        self.assertEqual(self.card._preferences[NOT_STARTED].original, {"4"})
         self.assertFalse(self.card.has_pending_changes())
 
     def test_emptied_not_started_statuses_clear_the_stored_value(self):
         self.card.on_settings_activate()
-        self.card._pend_not_started_status_preferences = set()
+        self.card._preferences[NOT_STARTED].pending = set()
         self.card.apply()
         self.logic.clear_module_label_value.assert_called_once_with(
             "works", SettingDialogPlaceholders.PROJECT_BOARD_NOT_STARTED_STATUSES
@@ -612,11 +617,11 @@ class PreferencesTest(_CardTest):
 
     def test_revert_puts_the_saved_selection_back_without_signals(self):
         self.card.on_settings_activate()
-        self.card._pend_status_preferences = {"x"}
-        self.card._pend_not_started_status_preferences = {"y"}
+        self.card._preferences[STATUSES].pending = {"x"}
+        self.card._preferences[NOT_STARTED].pending = {"y"}
         self.card.revert()
-        self.assertEqual(self.card._pend_status_preferences, {"1"})
-        self.assertEqual(self.card._pend_not_started_status_preferences, {"9"})
+        self.assertEqual(self.card._preferences[STATUSES].pending, {"1"})
+        self.assertEqual(self.card._preferences[NOT_STARTED].pending, {"9"})
         self.card._status_filter_widget.set_selected_ids.assert_called_once_with(["1"], emit=False)
         self.card._not_started_status_filter_widget.set_selected_ids.assert_called_once_with(["9"], emit=False)
         self.assertFalse(self.card.has_pending_changes())
@@ -633,7 +638,7 @@ class PreferencesTest(_CardTest):
         ask = self.reset(answer=False)
         ask.assert_called_once()
         self.assertFalse(self.card.has_pending_changes())
-        self.assertEqual(self.card._pend_status_preferences, {"1"})
+        self.assertEqual(self.card._preferences[STATUSES].pending, {"1"})
 
     def test_reset_is_pending_and_writes_nothing_until_confirm(self):
         # Found 2026-11-24: the reset cleared the storage at once, and Discard then showed values that were gone.
@@ -645,7 +650,7 @@ class PreferencesTest(_CardTest):
         for widget in self._widgets():
             widget.set_selected_ids.assert_called_with([], emit=False)
         self.assertTrue(self.card.has_pending_changes())
-        self.assertEqual(self.card._orig_status_preferences, {"1"})
+        self.assertEqual(self.card._preferences[STATUSES].original, {"1"})
 
         self.card.apply()
 
@@ -662,8 +667,8 @@ class PreferencesTest(_CardTest):
         self.reset()
         self.card.revert()
         self.assertFalse(self.card.has_pending_changes())
-        self.assertEqual(self.card._pend_status_preferences, {"1"})
-        self.assertEqual(self.card._pend_not_started_status_preferences, {"9"})
+        self.assertEqual(self.card._preferences[STATUSES].pending, {"1"})
+        self.assertEqual(self.card._preferences[NOT_STARTED].pending, {"9"})
         self.assertEqual(self.card._pend_label_values, {"a": "1"})
         self.logic.set_module_layer_id.assert_not_called()
 
@@ -678,10 +683,10 @@ class UnsupportedPreferencesTest(_CardTest):
             [call.kwargs["support_key"] for call in self.logic.load_module_preference_ids.call_args_list],
             [ModuleSupports.STATUSES.value],
         )
-        self.card._pend_type_preferences = {"x"}
-        self.card._pend_tag_preferences = {"y"}
+        self.card._preferences[TYPES].pending = {"x"}
+        self.card._preferences[TAGS].pending = {"y"}
         self.assertFalse(self.card.has_pending_changes())
-        self.card._pend_not_started_status_preferences = {"z"}
+        self.card._preferences[NOT_STARTED].pending = {"z"}
         self.card.apply()
         self.logic.save_module_label_value.assert_not_called()
 

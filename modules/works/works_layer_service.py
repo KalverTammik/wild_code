@@ -37,6 +37,7 @@ from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
 from ...utils.MapTools.MapHelpers import ActiveLayersHelper, MapHelpers
 from ...utils.layers.module_layer_service_base import FieldValueProblem, LayerEditTexts, ModuleLayerServiceBase
+from ...utils.layers.field_types import field_type_label
 from ...utils.geometry_payload import GeometryPayloadService
 from ...constants.module_names import Module
 from ...utils.user_dialogs import UserDialogs
@@ -187,7 +188,7 @@ class WorksLayerService(ModuleLayerServiceBase):
             if cls._field_type_matches(field.type(), expected_type):
                 continue
             mismatches.append(
-                f"Field '{actual_name}' has type {cls._variant_type_label(field.type())}, expected {cls._variant_type_label(expected_type)}"
+                f"Field '{actual_name}' has type {field_type_label(field.type())}, expected {field_type_label(expected_type)}"
             )
         return mismatches
 
@@ -203,26 +204,6 @@ class WorksLayerService(ModuleLayerServiceBase):
             # Accept string fields for integer-backed properties in legacy or generic layers.
             return actual_type in integer_types or actual_type == QMetaType.Type.QString
         return actual_type == expected_type
-
-    @staticmethod
-    def _variant_type_label(field_type) -> str:
-        integer_types = {
-            QMetaType.Type.Int,
-            QMetaType.Type.LongLong,
-            QMetaType.Type.UInt,
-            QMetaType.Type.ULongLong,
-        }
-        if field_type in integer_types:
-            return "Integer"
-        if field_type == QMetaType.Type.QString:
-            return "Text"
-        if field_type == QMetaType.Type.Bool:
-            return "Boolean"
-        if field_type == QMetaType.Type.QDateTime:
-            return "DateTime"
-        if field_type == QMetaType.Type.QDate:
-            return "Date"
-        return str(field_type)
 
     @staticmethod
     def resolve_task_id_field_name(layer: Optional[QgsVectorLayer]) -> Optional[str]:

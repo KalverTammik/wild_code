@@ -33,6 +33,7 @@ class FakeModuleManager:
         self.instances = instances
         self.active = active
         self.failing = failing
+        self.modules: dict[str, dict] = {}
 
     def getActiveModuleName(self):
         return self.active

@@ -88,6 +88,14 @@ PROJECTS_TEMP_LAYER_FLOW = TempLayerFlow(
 )
 
 
+@dataclass(frozen=True)
+class _TempLayerTarget:
+    """Where the new layer goes: None means the reference layer's own GeoPackage."""
+
+    gpkg_path: str | None
+    backup_path: str
+
+
 class SettingsTempLayerMixin:
     """Mixed into SettingsModuleCard, which provides the layer picker, the pending main
     layer name, _write_saved_layer_value and sync_main_layer_selection."""
@@ -103,127 +111,171 @@ class SettingsTempLayerMixin:
         return button
 
     def _run_temp_layer_flow(self, flow: TempLayerFlow) -> None:
-        translate = self.lang_manager.translate
-        helper = flow.helper
         try:
-            preferred_layer = self._layer_selector.currentLayer() if self._layer_selector else None
-            reference_layer = helper.resolve_reference_layer(preferred_layer)
+            reference_layer = self._temp_layer_reference(flow)
             if reference_layer is None:
-                ModernMessageDialog.show_warning(translate(TranslationKeys.ERROR), translate(flow.reference_required))
                 return
-
-            default_name = self._pend_element_name or self._orig_element_name or helper.DEFAULT_LAYER_NAME
-            layer_name, ok = ModernMessageDialog.get_text_modern(
-                translate(flow.prompt_title),
-                translate(flow.prompt_label),
-                text=default_name,
-            )
-            if not ok:
+            layer_name = self._ask_temp_layer_name(flow)
+            if layer_name is None:
                 return
-
-            normalized_name = (layer_name or "").strip()
-            if not normalized_name:
-                ModernMessageDialog.show_warning(translate(TranslationKeys.ERROR), translate(flow.name_required))
+            target = self._choose_temp_layer_target(flow, reference_layer, layer_name)
+            if target is None:
                 return
-
-            use_existing_label = translate(flow.storage_existing)
-            standalone_label = translate(flow.storage_standalone)
-            cancel_label = translate(TranslationKeys.CANCEL_BUTTON)
-            storage_choice = ModernMessageDialog.ask_choice_modern(
-                translate(flow.storage_title),
-                translate(flow.storage_message),
-                buttons=[use_existing_label, standalone_label, cancel_label],
-                default=standalone_label,
-                cancel=cancel_label,
-                button_variants=[ButtonVariant.PRIMARY, ButtonVariant.SUCCESS, ButtonVariant.GHOST],
-            )
-            if storage_choice in (None, cancel_label):
+            created_layer = self._create_temp_layer(flow, reference_layer, layer_name, target.gpkg_path)
+            if created_layer is None:
                 return
-
-            target_gpkg_path: str | None = None
-            overwrite_file = False
-            backup_path = ""
-            if storage_choice == use_existing_label:
-                if not helper.gpkg_path_for_layer(reference_layer):
-                    ModernMessageDialog.show_warning(translate(TranslationKeys.ERROR), translate(flow.gpkg_required))
-                    return
-            else:
-                default_path = helper.default_standalone_gpkg_path(reference_layer, normalized_name)
-                selected_path, _selected_filter = QFileDialog.getSaveFileName(
-                    self,
-                    translate(flow.save_dialog_title),
-                    default_path,
-                    "GeoPackage (*.gpkg)",
-                )
-                if not selected_path:
-                    return
-
-                target_gpkg_path = selected_path if selected_path.lower().endswith(".gpkg") else f"{selected_path}.gpkg"
-                if os.path.exists(target_gpkg_path):
-                    # The whole file goes: name its layers, default to Cancel and keep the old file as a backup.
-                    backup_path = helper.backup_path_for(target_gpkg_path)
-                    file_layers = GPKGHelpers.gpkg_layer_names(target_gpkg_path)
-                    loaded = helper.loaded_layer_names_for_gpkg(target_gpkg_path)
-                    dash = translate(TranslationKeys.NONE_DASH)
-                    overwrite_label = translate(TranslationKeys.TEMP_LAYER_OVERWRITE_BUTTON)
-                    choice = ModernMessageDialog.ask_choice_modern(
-                        translate(flow.overwrite_title),
-                        translate(TranslationKeys.TEMP_LAYER_OVERWRITE_CONFIRM).format(
-                            path=target_gpkg_path,
-                            layers=", ".join(file_layers) if file_layers else dash,
-                            loaded=", ".join(loaded) if loaded else dash,
-                            backup=backup_path,
-                        ),
-                        buttons=[overwrite_label, cancel_label],
-                        default=cancel_label,
-                        cancel=cancel_label,
-                        button_variants=[ButtonVariant.WARNING, ButtonVariant.GHOST],
-                    )
-                    if choice != overwrite_label:
-                        return
-                    moved, move_error = helper.move_gpkg_to_backup(target_gpkg_path, backup_path)
-                    if not moved:
-                        ModernMessageDialog.show_warning(
-                            translate(TranslationKeys.ERROR),
-                            translate(TranslationKeys.TEMP_LAYER_BACKUP_FAILED).format(error=move_error),
-                        )
-                        return
-
-            created_layer, error_text = helper.create_or_load_layer(
-                reference_layer,
-                normalized_name,
-                gpkg_path=target_gpkg_path,
-                overwrite_file=overwrite_file,
-            )
-            if created_layer is None or not created_layer.isValid():
-                ModernMessageDialog.show_warning(
-                    translate(TranslationKeys.ERROR),
-                    translate(flow.create_failed).format(
-                        name=normalized_name,
-                        error=error_text or translate(TranslationKeys.ERROR),
-                    ),
-                )
-                return
-
-            actual_name = created_layer.name() or normalized_name
-            self._write_saved_layer_value("element", actual_name)
-            self.sync_main_layer_selection(actual_name, force=True)
-
-            ready_text = translate(flow.ready).format(name=actual_name)
-            if backup_path:
-                ready_text += "\n\n" + translate(TranslationKeys.TEMP_LAYER_BACKUP_NOTE).format(backup=backup_path)
-            ModernMessageDialog.show_info(translate(TranslationKeys.SUCCESS), ready_text)
+            self._finish_temp_layer(flow, created_layer, layer_name, target.backup_path)
         except Exception as exc:  # button callback: nothing may escape
             PythonFailLogger.log_exception(exc, module=Module.SETTINGS.value, event=flow.failure_event)
+            self._warn_temp_layer_failed(flow)
+
+    def _temp_layer_reference(self, flow: TempLayerFlow):
+        """The layer the new one copies its structure from; warns and returns None when there is none."""
+        preferred_layer = self._layer_selector.currentLayer() if self._layer_selector else None
+        reference_layer = flow.helper.resolve_reference_layer(preferred_layer)
+        if reference_layer is None:
+            translate = self.lang_manager.translate
+            ModernMessageDialog.show_warning(translate(TranslationKeys.ERROR), translate(flow.reference_required))
+        return reference_layer
+
+    def _ask_temp_layer_name(self, flow: TempLayerFlow) -> str | None:
+        """The trimmed name the user typed, or None when cancelled or left blank (blank warns)."""
+        translate = self.lang_manager.translate
+        default_name = self._pend_element_name or self._orig_element_name or flow.helper.DEFAULT_LAYER_NAME
+        layer_name, ok = ModernMessageDialog.get_text_modern(
+            translate(flow.prompt_title),
+            translate(flow.prompt_label),
+            text=default_name,
+        )
+        if not ok:
+            return None
+
+        normalized_name = (layer_name or "").strip()
+        if not normalized_name:
+            ModernMessageDialog.show_warning(translate(TranslationKeys.ERROR), translate(flow.name_required))
+            return None
+        return normalized_name
+
+    def _choose_temp_layer_target(self, flow: TempLayerFlow, reference_layer, layer_name: str) -> _TempLayerTarget | None:
+        """The reference layer's own GeoPackage or a standalone file; None when cancelled or not possible."""
+        translate = self.lang_manager.translate
+        use_existing_label = translate(flow.storage_existing)
+        standalone_label = translate(flow.storage_standalone)
+        cancel_label = translate(TranslationKeys.CANCEL_BUTTON)
+        storage_choice = ModernMessageDialog.ask_choice_modern(
+            translate(flow.storage_title),
+            translate(flow.storage_message),
+            buttons=[use_existing_label, standalone_label, cancel_label],
+            default=standalone_label,
+            cancel=cancel_label,
+            button_variants=[ButtonVariant.PRIMARY, ButtonVariant.SUCCESS, ButtonVariant.GHOST],
+        )
+        if storage_choice in (None, cancel_label):
+            return None
+        if storage_choice != use_existing_label:
+            return self._choose_standalone_gpkg(flow, reference_layer, layer_name)
+        if not flow.helper.gpkg_path_for_layer(reference_layer):
+            ModernMessageDialog.show_warning(translate(TranslationKeys.ERROR), translate(flow.gpkg_required))
+            return None
+        return _TempLayerTarget(gpkg_path=None, backup_path="")
+
+    def _choose_standalone_gpkg(self, flow: TempLayerFlow, reference_layer, layer_name: str) -> _TempLayerTarget | None:
+        default_path = flow.helper.default_standalone_gpkg_path(reference_layer, layer_name)
+        selected_path, _selected_filter = QFileDialog.getSaveFileName(
+            self,
+            self.lang_manager.translate(flow.save_dialog_title),
+            default_path,
+            "GeoPackage (*.gpkg)",
+        )
+        if not selected_path:
+            return None
+
+        target_gpkg_path = selected_path if selected_path.lower().endswith(".gpkg") else f"{selected_path}.gpkg"
+        if not os.path.exists(target_gpkg_path):
+            return _TempLayerTarget(gpkg_path=target_gpkg_path, backup_path="")
+        backup_path = self._back_up_existing_gpkg(flow, target_gpkg_path)
+        if backup_path is None:
+            return None
+        return _TempLayerTarget(gpkg_path=target_gpkg_path, backup_path=backup_path)
+
+    def _back_up_existing_gpkg(self, flow: TempLayerFlow, target_gpkg_path: str) -> str | None:
+        """Ask before replacing the file and move it to a backup; the backup path, or None when not replaced."""
+        # The whole file goes: name its layers, default to Cancel and keep the old file as a backup.
+        translate = self.lang_manager.translate
+        helper = flow.helper
+        backup_path = helper.backup_path_for(target_gpkg_path)
+        file_layers = GPKGHelpers.gpkg_layer_names(target_gpkg_path)
+        loaded = helper.loaded_layer_names_for_gpkg(target_gpkg_path)
+        dash = translate(TranslationKeys.NONE_DASH)
+        overwrite_label = translate(TranslationKeys.TEMP_LAYER_OVERWRITE_BUTTON)
+        cancel_label = translate(TranslationKeys.CANCEL_BUTTON)
+        choice = ModernMessageDialog.ask_choice_modern(
+            translate(flow.overwrite_title),
+            translate(TranslationKeys.TEMP_LAYER_OVERWRITE_CONFIRM).format(
+                path=target_gpkg_path,
+                layers=", ".join(file_layers) if file_layers else dash,
+                loaded=", ".join(loaded) if loaded else dash,
+                backup=backup_path,
+            ),
+            buttons=[overwrite_label, cancel_label],
+            default=cancel_label,
+            cancel=cancel_label,
+            button_variants=[ButtonVariant.WARNING, ButtonVariant.GHOST],
+        )
+        if choice != overwrite_label:
+            return None
+        moved, move_error = helper.move_gpkg_to_backup(target_gpkg_path, backup_path)
+        if not moved:
             ModernMessageDialog.show_warning(
                 translate(TranslationKeys.ERROR),
-                translate(flow.create_failed).format(
-                    name=(
-                        MapHelpers.layer_name_from_id(self._pend_element_name or self._orig_element_name)
-                        or self._pend_element_name
-                        or self._orig_element_name
-                        or helper.DEFAULT_LAYER_NAME
-                    ),
-                    error=translate(TranslationKeys.SETTINGS_DETAILS_IN_LOG),
-                ),
+                translate(TranslationKeys.TEMP_LAYER_BACKUP_FAILED).format(error=move_error),
             )
+            return None
+        return backup_path
+
+    def _create_temp_layer(self, flow: TempLayerFlow, reference_layer, layer_name: str, gpkg_path: str | None):
+        """The created or loaded layer; warns and returns None when it is missing or invalid."""
+        created_layer, error_text = flow.helper.create_or_load_layer(
+            reference_layer,
+            layer_name,
+            gpkg_path=gpkg_path,
+            overwrite_file=False,
+        )
+        if created_layer is not None and created_layer.isValid():
+            return created_layer
+        translate = self.lang_manager.translate
+        ModernMessageDialog.show_warning(
+            translate(TranslationKeys.ERROR),
+            translate(flow.create_failed).format(
+                name=layer_name,
+                error=error_text or translate(TranslationKeys.ERROR),
+            ),
+        )
+        return None
+
+    def _finish_temp_layer(self, flow: TempLayerFlow, created_layer, layer_name: str, backup_path: str) -> None:
+        """Save the new layer as the module's main layer and say where the old file went."""
+        translate = self.lang_manager.translate
+        actual_name = created_layer.name() or layer_name
+        self._write_saved_layer_value("element", actual_name)
+        self.sync_main_layer_selection(actual_name, force=True)
+
+        ready_text = translate(flow.ready).format(name=actual_name)
+        if backup_path:
+            ready_text += "\n\n" + translate(TranslationKeys.TEMP_LAYER_BACKUP_NOTE).format(backup=backup_path)
+        ModernMessageDialog.show_info(translate(TranslationKeys.SUCCESS), ready_text)
+
+    def _warn_temp_layer_failed(self, flow: TempLayerFlow) -> None:
+        translate = self.lang_manager.translate
+        ModernMessageDialog.show_warning(
+            translate(TranslationKeys.ERROR),
+            translate(flow.create_failed).format(
+                name=(
+                    MapHelpers.layer_name_from_id(self._pend_element_name or self._orig_element_name)
+                    or self._pend_element_name
+                    or self._orig_element_name
+                    or flow.helper.DEFAULT_LAYER_NAME
+                ),
+                error=translate(TranslationKeys.SETTINGS_DETAILS_IN_LOG),
+            ),
+        )

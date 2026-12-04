@@ -103,20 +103,26 @@ class ScrollOnlyFindsTheCardTest(unittest.TestCase):
         timer = patch.object(scroll_module, "QTimer")
         self.timer = timer.start()
         self.addCleanup(timer.stop)
-        self.view = Mock(_module_cards={})
+        self.cards: dict = {}
+        self.view = Mock()
         self.view.is_token_active.return_value = True
+        self.view.module_card.side_effect = lambda key: self.cards.get(key)
+        self.scroll_area = Mock()
+
+    def scroll(self, key: str, **kwargs) -> None:
+        SettingsScrollHelper.scroll_to_module(self.view, key, scroll_area=self.scroll_area, **kwargs)
 
     def test_without_cards_it_builds_nothing_and_retries(self) -> None:
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        self.scroll("works")
 
         self.view._ensure_module_cards.assert_not_called()
         self.timer.singleShot.assert_called_once()
         self.assertEqual(self.timer.singleShot.call_args.args[0], 150)
 
     def test_a_retry_finds_the_card_once_it_is_built(self) -> None:
-        SettingsScrollHelper.scroll_to_module(self.view, "works")
+        self.scroll("works")
         retry = self.timer.singleShot.call_args.args[1]
-        self.view._module_cards = {"Works": Mock()}
+        self.cards["works"] = Mock()
         self.timer.singleShot.reset_mock()
 
         retry()
@@ -127,7 +133,7 @@ class ScrollOnlyFindsTheCardTest(unittest.TestCase):
         self.view._ensure_module_cards.assert_not_called()
 
     def test_retries_stop_after_the_last_attempt(self) -> None:
-        SettingsScrollHelper.scroll_to_module(self.view, "works", attempt=6, max_attempts=6)
+        self.scroll("works", attempt=6, max_attempts=6)
         self.timer.singleShot.assert_not_called()
 
 
@@ -150,7 +156,7 @@ class FocusWaitsForTheCardsTest(_ViewCase):
         self.view._module_cards = {"Works": _FakeModuleCard()}
         self.view._resolve_pending_focus()
 
-        self.scroll.assert_called_once_with(self.view, "works")
+        self.scroll.assert_called_once_with(self.view, "works", scroll_area=self.view.scroll_area)
         self.assertIsNone(self.view._pending_focus_module)
 
     def test_user_data_builds_the_cards_first_then_focuses(self) -> None:
@@ -161,7 +167,7 @@ class FocusWaitsForTheCardsTest(_ViewCase):
             self.view._module_cards = {"Works": _FakeModuleCard()}
 
         self.view._ensure_module_cards = Mock(side_effect=build_cards)
-        self.scroll.side_effect = lambda _view, key: order.scroll(key)
+        self.scroll.side_effect = lambda _view, key, **_kwargs: order.scroll(key)
         self.view._user_card = Mock()
         self.view._update_user_header = Mock()
         self.view.logic.get_module_access_from_abilities.return_value = {"Works": True}

@@ -5,7 +5,7 @@ from ..constants.module_names import Module
 from ..languages.translation_keys import TranslationKeys
 from ..module_manager import ModuleManager
 from ..Logs.switch_logger import SwitchLogger
-from .settings_setup_guard import SettingsSetupGuard
+from ..utils.settings_setup_guard import SettingsSetupGuard
 from .messages_helper import ModernMessageDialog
 from ..utils.SessionManager import SessionManager
 
@@ -49,6 +49,8 @@ class _ModuleInstanceProtocol(Protocol):
 
 
 class _ModuleManagerProtocol(Protocol):
+    modules: dict[str, dict[str, Any]]
+
     def getActiveModuleName(self) -> Optional[str]: ...
     def activateModule(self, module_name: str) -> None: ...
     def getActiveModuleInstance(self, module_name: str) -> _ModuleInstanceProtocol | None: ...
@@ -214,7 +216,8 @@ class ModuleSwitchHelper:
     ) -> bool:
         if target_key in {Module.HOME.value, Module.SETTINGS.value}:
             return False
-        if SettingsSetupGuard.is_ready(target_key, include_project_folder_labels=False):
+        registration = module_manager.modules.get(target_key)
+        if SettingsSetupGuard.is_ready(target_key, registration, include_project_folder_labels=False):
             return False
 
         try:

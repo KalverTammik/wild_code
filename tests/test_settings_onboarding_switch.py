@@ -31,6 +31,7 @@ class FakeModuleManager:
     def __init__(self, instances: dict, *, active: str):
         self.instances = instances
         self.active = active
+        self.modules: dict[str, dict] = {}
 
     def getActiveModuleName(self):
         return self.active
@@ -77,7 +78,7 @@ class LeavingSettingsTest(unittest.TestCase):
             self.order.append("confirm")
             return self.answer
 
-        def is_ready(_module, **_kwargs):
+        def is_ready(_module, _registration, **_kwargs):
             self.order.append("ready-check")
             return self.saved["done"]
 

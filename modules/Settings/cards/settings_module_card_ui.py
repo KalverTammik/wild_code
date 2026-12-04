@@ -3,7 +3,7 @@ filters and module labels.
 """
 from __future__ import annotations
 
-from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QFrame, QGroupBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from qgis.core import Qgis
 
 from .ModuleLabelsWidget import ModuleLabelsWidget
@@ -44,7 +44,7 @@ class SettingsModuleCardUiMixin:
         self._add_module_labels(cl)
         cl.addStretch(1)
 
-        # Reset nupp jaluses
+        # The reset button in the card footer
         reset_btn = self.reset_button()
         reset_btn.setToolTip(self.lang_manager.translate(TranslationKeys.RESET_ALL_SETTINGS))
         reset_btn.setVisible(True)
@@ -152,7 +152,7 @@ class SettingsModuleCardUiMixin:
         options_layout.setContentsMargins(0, 0, 0, 0)
         options_layout.setSpacing(8)
 
-        # 1. rida – Status preferences
+        # First row: statuses and tags side by side.
         first_row_container = QFrame(options_container)
         first_row_container.setObjectName("FirstRowContainer")
         first_row_layout = QHBoxLayout(first_row_container)
@@ -161,86 +161,71 @@ class SettingsModuleCardUiMixin:
         options_layout.addWidget(first_row_container)
 
         if self.supports_statuses:
-            status_group, status_widget = SettingsModuleFeatureCard.build_filter_group(
-                parent=first_row_container,
-                title_text=self.lang_manager.translate(TranslationKeys.STATUS_PREFERENCES),
-                description_text=self.lang_manager.translate(TranslationKeys.SELECT_STATUSES_DESCRIPTION),
-                group_object_name="StatusPreferencesGroup",
-                container_object_name="StatusContainer",
-                widget_factory=lambda container: StatusFilterWidget(
-                    self.module_key,
-                    container,
-                    settings_logic=self.logic,
-                    auto_load=False,
-                ),
-            )
-            self._status_filter_widget = status_widget
-            self._connect_preference_selection(self._status_filter_widget, ModuleSupports.STATUSES.value)
-            self._install_lazy_filter_loader(self._status_filter_widget)
-            first_row_layout.addWidget(status_group)
-
+            first_row_layout.addWidget(self._build_status_filter(first_row_container))
         if self.supports_tags:
-            tags_group, tags_widget = SettingsModuleFeatureCard.build_filter_group(
-                parent=first_row_container,
-                title_text=self.lang_manager.translate(TranslationKeys.TAGS_PREFERENCES),
-                description_text=self.lang_manager.translate(TranslationKeys.SELECT_TAGS_DESCRIPTION),
-                group_object_name="TagPreferencesGroup",
-                container_object_name="TagsContainer",
-                widget_factory=lambda container: TagsFilterWidget(
-                    self.module_key,
-                    container,
-                    settings_logic=self.logic,
-                    auto_load=False,
-                ),
-            )
-            self._tags_filter_widget = tags_widget
-            self._connect_preference_selection(self._tags_filter_widget, ModuleSupports.TAGS.value)
-            self._install_lazy_filter_loader(self._tags_filter_widget)
-            first_row_layout.addWidget(tags_group)
-
+            first_row_layout.addWidget(self._build_tags_filter(first_row_container))
         if self.supports_types:
-            type_group, type_widget = SettingsModuleFeatureCard.build_filter_group(
-                parent=options_container,
-                title_text=self.lang_manager.translate(TranslationKeys.TYPE_PREFERENCES),
-                description_text=self.lang_manager.translate(TranslationKeys.SELECT_TYPE_DESCRIPTION),
-                group_object_name="TypePreferencesGroup",
-                container_object_name="TypeContainer",
-                widget_factory=lambda container: TypeFilterWidget(
-                    self.module_key,
-                    container,
-                    settings_logic=self.logic,
-                    auto_load=False,
-                ),
-            )
-            self._type_filter_widget = type_widget
-            self._connect_preference_selection(self._type_filter_widget, ModuleSupports.TYPES.value)
-            self._install_lazy_filter_loader(self._type_filter_widget)
-            options_layout.addWidget(type_group)
-
+            options_layout.addWidget(self._build_type_filter(options_container))
         if self.supports_statuses:
-            not_started_group, not_started_widget = SettingsModuleFeatureCard.build_filter_group(
-                parent=options_container,
-                title_text=self.lang_manager.translate(TranslationKeys.PROJECT_BOARD_NOT_STARTED_STATUS_TITLE),
-                description_text=self.lang_manager.translate(TranslationKeys.PROJECT_BOARD_NOT_STARTED_STATUS_DESCRIPTION),
-                group_object_name="ProjectBoardNotStartedStatusesGroup",
-                container_object_name="ProjectBoardNotStartedStatusesContainer",
-                widget_factory=lambda container: NotStartedStatusFilterWidget(
-                    self.module_key,
-                    container,
-                    settings_logic=self.logic,
-                    auto_load=False,
-                ),
-            )
-            self._not_started_status_filter_widget = not_started_widget
-            self._not_started_status_filter_widget.selectionChanged.connect(
-                lambda texts=None, ids=None: self._on_not_started_status_selection_changed(
-                    widget=self._not_started_status_filter_widget,
-                    ids=ids,
-                )
-            )
-            self._install_lazy_filter_loader(self._not_started_status_filter_widget)
-            options_layout.addWidget(not_started_group)
+            options_layout.addWidget(self._build_not_started_status_filter(options_container))
         return options_container
+
+    def _build_status_filter(self, parent: QWidget) -> QGroupBox:
+        group, self._status_filter_widget = self._build_preference_filter(
+            parent, StatusFilterWidget, TranslationKeys.STATUS_PREFERENCES, TranslationKeys.SELECT_STATUSES_DESCRIPTION,
+            group_name="StatusPreferencesGroup", container_name="StatusContainer",
+        )
+        self._connect_preference_selection(self._status_filter_widget, ModuleSupports.STATUSES.value)
+        return group
+
+    def _build_tags_filter(self, parent: QWidget) -> QGroupBox:
+        group, self._tags_filter_widget = self._build_preference_filter(
+            parent, TagsFilterWidget, TranslationKeys.TAGS_PREFERENCES, TranslationKeys.SELECT_TAGS_DESCRIPTION,
+            group_name="TagPreferencesGroup", container_name="TagsContainer",
+        )
+        self._connect_preference_selection(self._tags_filter_widget, ModuleSupports.TAGS.value)
+        return group
+
+    def _build_type_filter(self, parent: QWidget) -> QGroupBox:
+        group, self._type_filter_widget = self._build_preference_filter(
+            parent, TypeFilterWidget, TranslationKeys.TYPE_PREFERENCES, TranslationKeys.SELECT_TYPE_DESCRIPTION,
+            group_name="TypePreferencesGroup", container_name="TypeContainer",
+        )
+        self._connect_preference_selection(self._type_filter_widget, ModuleSupports.TYPES.value)
+        return group
+
+    def _build_not_started_status_filter(self, parent: QWidget) -> QGroupBox:
+        group, widget = self._build_preference_filter(
+            parent, NotStartedStatusFilterWidget, TranslationKeys.PROJECT_BOARD_NOT_STARTED_STATUS_TITLE,
+            TranslationKeys.PROJECT_BOARD_NOT_STARTED_STATUS_DESCRIPTION,
+            group_name="ProjectBoardNotStartedStatusesGroup", container_name="ProjectBoardNotStartedStatusesContainer",
+        )
+        self._not_started_status_filter_widget = widget
+        widget.selectionChanged.connect(
+            lambda texts=None, ids=None: self._on_not_started_status_selection_changed(widget=widget, ids=ids)
+        )
+        return group
+
+    def _build_preference_filter(
+        self, parent: QWidget, widget_class: type, title_key: str, description_key: str, *,
+        group_name: str, container_name: str,
+    ) -> tuple[QGroupBox, QWidget]:
+        """A titled group holding one preference list; the list loads when the user first reaches it."""
+        group, widget = SettingsModuleFeatureCard.build_filter_group(
+            parent=parent,
+            title_text=self.lang_manager.translate(title_key),
+            description_text=self.lang_manager.translate(description_key),
+            group_object_name=group_name,
+            container_object_name=container_name,
+            widget_factory=lambda container: widget_class(
+                self.module_key,
+                container,
+                settings_logic=self.logic,
+                auto_load=False,
+            ),
+        )
+        widget.load_on_first_use()
+        return group, widget
 
     def _add_module_labels(self, cl: QVBoxLayout) -> None:
         if not self._module_labels:

@@ -15,7 +15,7 @@ if os.environ.get("QGIS_PREFIX_PATH"):
 
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QCoreApplication, QEvent, QPointF, Qt
-from qgis.PyQt.QtGui import QKeyEvent, QMouseEvent
+from qgis.PyQt.QtGui import QFocusEvent, QKeyEvent, QMouseEvent, QShowEvent
 from qgis.PyQt.QtWidgets import QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from Kavitro_dev.languages.language_manager import LanguageManager, set_current_language
@@ -688,8 +688,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class RetryAfterFailedLoadTest(RealFilterCase):
-    """A list whose load failed tries again on a click instead of staying dead until Settings reopen."""
+class _NoWorkerFilterCase(RealFilterCase):
+    """Real filter widgets whose loads start no thread, with the click and failure helpers both load tests use."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -705,11 +705,16 @@ class RetryAfterFailedLoadTest(RealFilterCase):
     def fail(self, widget) -> None:
         widget._handle_load_error("boom", None, widget._load_request_id)
 
+
+
+class RetryAfterFailedLoadTest(_NoWorkerFilterCase):
+    """A list whose load failed tries again on a click instead of staying dead until Settings reopen."""
+
     def test_a_click_on_any_part_of_a_failed_list_loads_it_again_once(self) -> None:
         for widget in self.widgets:
             with self.subTest(widget=type(widget).__name__):
                 self.fail(widget)
-                self.assertTrue(widget._retry_armed)
+                self.assertIsNotNone(widget._load_trigger)
                 self.assertTrue(widget.toolTip())
                 part = widget.findChildren(QWidget)[0]
                 before = widget._load_request_id
@@ -717,7 +722,7 @@ class RetryAfterFailedLoadTest(RealFilterCase):
                 self.press(part)
 
                 self.assertEqual(widget._load_request_id, before + 1)
-                self.assertFalse(widget._retry_armed)
+                self.assertIsNone(widget._load_trigger)
                 self.assertEqual(widget.toolTip(), "")
                 self.press(part)
                 self.assertEqual(widget._load_request_id, before + 1)
@@ -737,7 +742,7 @@ class RetryAfterFailedLoadTest(RealFilterCase):
         for widget in self.widgets:
             with self.subTest(widget=type(widget).__name__):
                 widget._handle_load_error("boom", None, widget._load_request_id - 1)
-                self.assertFalse(widget._retry_armed)
+                self.assertIsNone(widget._load_trigger)
 
     def test_a_working_list_takes_its_clicks_as_before(self) -> None:
         for widget in self.widgets:
@@ -745,3 +750,70 @@ class RetryAfterFailedLoadTest(RealFilterCase):
                 before = widget._load_request_id
                 self.press(widget)
                 self.assertEqual(widget._load_request_id, before)
+
+
+class LoadOnFirstUseTest(_NoWorkerFilterCase):
+    """A list that was never loaded loads on the first touch: shown, focused or clicked, on any of its parts."""
+
+    def test_a_click_on_the_type_lists_inner_combos_loads_it(self) -> None:
+        # Found 2026-12-04: the settings card's own loader watched these combos, which have no loader of their own,
+        # so a click on them used up the one-time loader and loaded nothing.
+        for name in ("group_combo", "type_combo"):
+            with self.subTest(part=name):
+                widget = self.types
+                widget._loaded = False
+                widget.load_on_first_use()
+                before = widget._load_request_id
+
+                self.press(getattr(widget, name))
+
+                self.assertEqual(widget._load_request_id, before + 1)
+                self.assertIsNone(widget._load_trigger)
+
+    def test_focus_on_a_part_or_showing_the_list_loads_it_once(self) -> None:
+        for widget in self.widgets:
+            with self.subTest(widget=type(widget).__name__):
+                widget.load_on_first_use()
+                part = widget.findChildren(QWidget)[0]
+                before = widget._load_request_id
+
+                QCoreApplication.sendEvent(part, QFocusEvent(QEvent.Type.FocusIn))
+                QCoreApplication.sendEvent(widget, QShowEvent())
+
+                self.assertEqual(widget._load_request_id, before + 1)
+                self.assertEqual(widget.toolTip(), "")
+
+    def test_showing_a_part_alone_does_not_load(self) -> None:
+        for widget in self.widgets:
+            with self.subTest(widget=type(widget).__name__):
+                widget.load_on_first_use()
+                before = widget._load_request_id
+
+                QCoreApplication.sendEvent(widget.findChildren(QWidget)[0], QShowEvent())
+
+                self.assertEqual(widget._load_request_id, before)
+                self.assertIsNotNone(widget._load_trigger)
+
+    def test_a_loaded_list_is_not_armed(self) -> None:
+        widget = self.types
+        widget._loaded = True
+        widget.load_on_first_use()
+        self.assertIsNone(widget._load_trigger)
+
+    def test_a_failing_load_on_first_use_is_logged_not_raised(self) -> None:
+        widget = self.status
+        widget.load_on_first_use()
+        with patch.object(StatusFilterWidget, "reload", side_effect=RuntimeError("no session")), \
+                patch.object(parts_module.PythonFailLogger, "log_exception") as log:
+            self.press(widget)
+        self.assertEqual(log.call_args.kwargs["event"], "filter_load_on_use_failed")
+        self.assertIsNone(widget._load_trigger)
+
+    def test_a_failure_after_first_use_offers_the_retry_hint(self) -> None:
+        widget = self.tags
+        widget.load_on_first_use()
+        self.assertEqual(widget.toolTip(), "")
+        self.press(widget)
+        self.fail(widget)
+        self.assertTrue(widget.toolTip())
+        self.assertIsNotNone(widget._load_trigger)

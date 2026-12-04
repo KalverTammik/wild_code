@@ -32,7 +32,7 @@ from Kavitro_dev.modules.projects import projects_card_actions as project_action
 from Kavitro_dev.modules.Settings.cards.ModuleLabelsWidget import ModuleLabelsWidget
 from Kavitro_dev.modules.Settings.cards.SettingsProjectBaseLayersCard import SettingsProjectBaseLayersCard
 from Kavitro_dev.modules.Settings.GeospatialLayerMapperDialog import GeospatialLayerMapperDialog
-from Kavitro_dev.ui import settings_setup_guard as guard_module
+from Kavitro_dev.utils import settings_setup_guard as guard_module
 from Kavitro_dev.ui.map_tools import module_feature_controllers as controllers_module
 from Kavitro_dev.ui.map_tools.module_feature_controllers import FeatureLinkResult, ModuleFeatureDrawController
 from Kavitro_dev.ui.messages_helper import ModernMessageDialog

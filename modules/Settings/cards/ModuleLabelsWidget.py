@@ -78,73 +78,83 @@ class ModuleLabelsWidget(QFrame):
         layout.setSpacing(4)
 
         for label_def in self._module_labels:
-            row = QHBoxLayout()
-            row.setContentsMargins(0, 0, 0, 0)
-            row.setSpacing(6)
-
-            key = label_def.get("key")
-            value_widget = None
-            if key:
-                self._label_defs_by_key[key] = label_def
-
-            title = QLabel(label_def.get("title_value") +":")
-            title.setObjectName("modulelabeltitle")
-            title.setProperty("modulelabeltitle", "true")
-            title.setMinimumWidth(300)
-            row.addWidget(title, 0, Qt.AlignmentFlag.AlignLeft)
-
-            tool = label_def.get("tool")
-            if tool == "button":
-                custom_handler: Optional[Callable[[str, str, str], Optional[str]]] = label_def.get("on_click")
-
-                if callable(custom_handler):
-                    button = QPushButton()
-                    button.setObjectName(f"{key}_button")
-                    icon = ThemeManager().get_qicon(IconNames.ICON_SETTINGS)
-                    button.setIcon(icon)
-                    button.setToolTip(self.lang_manager.translate(TranslationKeys.MODULE_LABEL_EDIT_TOOLTIP).format(
-                        title=label_def.get("title_value") or ""))
-
-                    clear_button = QPushButton()
-                    clear_button.setObjectName(f"{key}_clear")
-                    icon = ThemeManager().get_qicon(IconNames.CRITICAL)
-                    clear_button.setIcon(icon)
-                    clear_button.setToolTip(self.lang_manager.translate(TranslationKeys.CLEAR_VALUE))
-                    clear_button.clicked.connect(lambda _, k=key: self._clear_label_value(k))
-
-                    value_label = QLabel(self._display_value(label_def, label_def.get("value")))
-                    value_label.setObjectName("modulelabelvalue")
-                    value_label.setProperty("modulelabelvalue", "true")
-                    value_label.setProperty("rawValue", label_def.get("value") or "")
-                    value_label.setWordWrap(True)
-
-                    button.clicked.connect(
-                        lambda _, k=key, lbl=value_label, fn=custom_handler: self._handle_custom_click(fn, k, lbl)
-                    )
-                    value_label.setMinimumWidth(200)
-                    row.addWidget(value_label, 0, Qt.AlignmentFlag.AlignLeft)
-                    row.addWidget(button, 0, Qt.AlignmentFlag.AlignRight)
-                    row.addWidget(clear_button, 0, Qt.AlignmentFlag.AlignRight)
-                    value_widget = value_label
-
-            if tool == "checkBox":
-                checkbox = QCheckBox()
-                checkbox.setObjectName(f"{key}_checkbox")
-                checkbox.setChecked(self._checkbox_value(label_def))
-                checkbox.stateChanged.connect(
-                    lambda _, k=key, cb=checkbox: self._on_checkbox_changed(k, cb)
-                )
-                row.addWidget(checkbox, 0, Qt.AlignmentFlag.AlignRight)
-                value_widget = checkbox
-            row.addStretch(1)
-            layout.addLayout(row)
-
-
-            if key and value_widget:
-                self._label_widgets[key] = value_widget
+            layout.addLayout(self._build_label_row(label_def))
 
         root.addLayout(layout)
         self.retheme()
+
+    def _build_label_row(self, label_def: dict) -> QHBoxLayout:
+        """Title plus the value widget its tool asks for; the value widget is registered under its key."""
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+
+        key = label_def.get("key")
+        value_widget = None
+        if key:
+            self._label_defs_by_key[key] = label_def
+
+        title = QLabel(label_def.get("title_value") +":")
+        title.setObjectName("modulelabeltitle")
+        title.setProperty("modulelabeltitle", "true")
+        title.setMinimumWidth(300)
+        row.addWidget(title, 0, Qt.AlignmentFlag.AlignLeft)
+
+        tool = label_def.get("tool")
+        if tool == "button":
+            value_widget = self._add_button_value(row, key, label_def)
+        if tool == "checkBox":
+            value_widget = self._add_checkbox_value(row, key, label_def)
+        row.addStretch(1)
+
+        if key and value_widget:
+            self._label_widgets[key] = value_widget
+        return row
+
+    def _add_button_value(self, row: QHBoxLayout, key, label_def: dict) -> Optional[QLabel]:
+        """Value label with edit and clear buttons; None when the definition has no click handler."""
+        custom_handler: Optional[Callable[[str, str, str], Optional[str]]] = label_def.get("on_click")
+        if not callable(custom_handler):
+            return None
+
+        button = QPushButton()
+        button.setObjectName(f"{key}_button")
+        icon = ThemeManager().get_qicon(IconNames.ICON_SETTINGS)
+        button.setIcon(icon)
+        button.setToolTip(self.lang_manager.translate(TranslationKeys.MODULE_LABEL_EDIT_TOOLTIP).format(
+            title=label_def.get("title_value") or ""))
+
+        clear_button = QPushButton()
+        clear_button.setObjectName(f"{key}_clear")
+        icon = ThemeManager().get_qicon(IconNames.CRITICAL)
+        clear_button.setIcon(icon)
+        clear_button.setToolTip(self.lang_manager.translate(TranslationKeys.CLEAR_VALUE))
+        clear_button.clicked.connect(lambda _, k=key: self._clear_label_value(k))
+
+        value_label = QLabel(self._display_value(label_def, label_def.get("value")))
+        value_label.setObjectName("modulelabelvalue")
+        value_label.setProperty("modulelabelvalue", "true")
+        value_label.setProperty("rawValue", label_def.get("value") or "")
+        value_label.setWordWrap(True)
+
+        button.clicked.connect(
+            lambda _, k=key, lbl=value_label, fn=custom_handler: self._handle_custom_click(fn, k, lbl)
+        )
+        value_label.setMinimumWidth(200)
+        row.addWidget(value_label, 0, Qt.AlignmentFlag.AlignLeft)
+        row.addWidget(button, 0, Qt.AlignmentFlag.AlignRight)
+        row.addWidget(clear_button, 0, Qt.AlignmentFlag.AlignRight)
+        return value_label
+
+    def _add_checkbox_value(self, row: QHBoxLayout, key, label_def: dict) -> QCheckBox:
+        checkbox = QCheckBox()
+        checkbox.setObjectName(f"{key}_checkbox")
+        checkbox.setChecked(self._checkbox_value(label_def))
+        checkbox.stateChanged.connect(
+            lambda _, k=key, cb=checkbox: self._on_checkbox_changed(k, cb)
+        )
+        row.addWidget(checkbox, 0, Qt.AlignmentFlag.AlignRight)
+        return checkbox
 
     def _clear_label_value(self, key: str) -> None:
         widget = self._label_widgets.get(key)

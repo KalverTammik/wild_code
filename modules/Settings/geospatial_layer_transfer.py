@@ -4,6 +4,7 @@ the target layer in one transaction, with geometry transform and field value con
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field as dataclass_field
 
 from qgis.core import (
     Qgis,
@@ -20,6 +21,25 @@ from ...constants.module_names import Module
 from ...languages.translation_keys import TranslationKeys
 from ...utils.layers.field_value_problems import problem_line
 from ...utils.layers.module_layer_service_base import FieldValueProblem, ModuleLayerServiceBase
+
+
+@dataclass
+class _TransferRun:
+    """Lookups and running totals of one transfer."""
+
+    target_layer: QgsVectorLayer
+    target_field_map: dict[str, str]
+    mapping_rows: list[dict[str, object]]
+    source_identity: str
+    existing_by_identity: dict[str, int]
+    transform: object
+    inserted: int = 0
+    updated: int = 0
+    skipped: int = 0
+    add_failed: int = 0
+    transform_failed: int = 0
+    errors: list[str] = dataclass_field(default_factory=list)
+    value_problems: list[FieldValueProblem] = dataclass_field(default_factory=list)
 
 
 class GeospatialLayerTransferMixin:
@@ -43,11 +63,36 @@ class GeospatialLayerTransferMixin:
         """
         self._last_transfer_written = False
         target_layer = self._target_layer
+        refusal = self._transfer_refusal(source_layer, target_layer)
+        if refusal:
+            return 0, 0, 0, [refusal]
+        run = self._prepare_transfer_run(source_layer, target_layer, mapping_rows)
+
+        started_edit = False
+        try:
+            started_edit = bool(target_layer.startEditing())
+            if not started_edit:
+                return 0, 0, 0, [self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_EDIT_START_FAILED)]
+            for source_feature in source_layer.getFeatures():
+                self._transfer_one_feature(run, source_feature)
+            return self._finish_transfer(run)
+        except Exception as exc:  # QGIS provider edit/commit boundary: errors are not known in advance
+            self._abort_transfer(target_layer, started_edit, exc)
+            return 0, 0, 0, [self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_TRANSFER_FAILED)]
+
+    def _transfer_refusal(self, source_layer: QgsVectorLayer, target_layer: QgsVectorLayer) -> str:
+        """Why the transfer must not start, or "" when it may."""
         transform_problem = self._geometry_transform_problem(source_layer, target_layer)
         if transform_problem:
-            return 0, 0, 0, [transform_problem]
+            return transform_problem
         if target_layer.isEditable():
-            return 0, 0, 0, [self._lang.translate(TranslationKeys.LAYER_ALREADY_EDITING).format(layer=target_layer.name())]
+            return self._lang.translate(TranslationKeys.LAYER_ALREADY_EDITING).format(layer=target_layer.name())
+        return ""
+
+    def _prepare_transfer_run(
+        self, source_layer: QgsVectorLayer, target_layer: QgsVectorLayer, mapping_rows: list[dict[str, object]]
+    ) -> _TransferRun:
+        """Field lookups, the identity index of the target's features and the geometry transform."""
         target_field_map = {field.name().lower(): field.name() for field in target_layer.fields()}
         source_field_map = {field.name().lower(): field.name() for field in source_layer.fields()}
 
@@ -56,141 +101,149 @@ class GeospatialLayerTransferMixin:
         source_identity = self._resolve_first_field(source_field_map, candidates)
         existing_by_identity: dict[str, int] = {}
         if target_identity and source_identity:
-            for feature in target_layer.getFeatures():
-                key = self._identity_key(feature.attribute(target_identity))
-                if key:
-                    existing_by_identity[key] = int(feature.id())
+            existing_by_identity = self._target_ids_by_identity(target_layer, target_identity)
 
-        transform = self._build_geometry_transform(source_layer, target_layer)
-        add_failed = 0
-        inserted = 0
-        updated = 0
-        skipped = 0
-        transform_failed = 0
-        errors: list[str] = []
-        value_problems: list[FieldValueProblem] = []
+        return _TransferRun(
+            target_layer=target_layer,
+            target_field_map=target_field_map,
+            mapping_rows=mapping_rows,
+            source_identity=source_identity,
+            existing_by_identity=existing_by_identity,
+            transform=self._build_geometry_transform(source_layer, target_layer),
+        )
 
-        started_edit = False
+    def _target_ids_by_identity(self, target_layer: QgsVectorLayer, target_identity: str) -> dict[str, int]:
+        existing_by_identity: dict[str, int] = {}
+        for feature in target_layer.getFeatures():
+            key = self._identity_key(feature.attribute(target_identity))
+            if key:
+                existing_by_identity[key] = int(feature.id())
+        return existing_by_identity
+
+    def _transfer_one_feature(self, run: _TransferRun, source_feature) -> None:
+        """Update the target feature with the same identity, or add a new one."""
+        identity_value = self._identity_key(source_feature.attribute(run.source_identity)) if run.source_identity else ""
+        target_feature_id = run.existing_by_identity.get(identity_value) if identity_value else None
+        source_geometry = source_feature.geometry()
+        geometry = self._transformed_geometry(source_geometry, run.transform)
+        if geometry is None and source_geometry is not None and not source_geometry.isEmpty():
+            # Writing untransformed or inf coordinates would corrupt the target layer.
+            run.transform_failed += 1
+            return
+        if target_feature_id is not None:
+            self._update_existing_feature(run, target_feature_id, source_feature, geometry)
+            return
+        self._add_new_feature(run, source_feature, geometry)
+
+    def _mapped_target_values(self, run: _TransferRun, source_feature):
+        """Yield (target field name, target field index, value) for each mapping row that gives a value."""
+        target_layer = run.target_layer
+        for row in run.mapping_rows:
+            actual_target = run.target_field_map.get(str(row.get("target") or "").lower())
+            if not actual_target:
+                continue
+            target_index = target_layer.fields().indexFromName(actual_target)
+            if target_index < 0:
+                continue
+            has_value, value = self._mapped_value_for_feature(source_feature, row)
+            if not has_value:
+                continue
+            yield actual_target, target_index, value
+
+    def _update_existing_feature(self, run: _TransferRun, target_feature_id: int, source_feature, geometry) -> None:
+        target_layer = run.target_layer
+        changed = False
+        if geometry is not None and not geometry.isEmpty():
+            if target_layer.changeGeometry(target_feature_id, geometry):
+                changed = True
+
+        for _actual_target, target_index, value in self._mapped_target_values(run, source_feature):
+            problems_before = len(run.value_problems)
+            coerced = self._coerce_value_for_field(target_layer.fields()[target_index], value, run.value_problems)
+            if len(run.value_problems) > problems_before:
+                # A value that does not fit must not wipe the value the feature already has.
+                continue
+            if target_layer.changeAttributeValue(target_feature_id, target_index, coerced):
+                changed = True
+
+        if changed:
+            run.updated += 1
+        else:
+            run.skipped += 1
+
+    def _add_new_feature(self, run: _TransferRun, source_feature, geometry) -> None:
+        target_layer = run.target_layer
+        new_feature = QgsFeature(target_layer.fields())
+        if geometry is not None and not geometry.isEmpty():
+            new_feature.setGeometry(geometry)
+
+        assigned_any = False
+        for actual_target, target_index, value in self._mapped_target_values(run, source_feature):
+            coerced = self._coerce_value_for_field(target_layer.fields()[target_index], value, run.value_problems)
+            new_feature.setAttribute(actual_target, coerced)
+            assigned_any = True
+
+        if not assigned_any and (geometry is None or geometry.isEmpty()):
+            run.skipped += 1
+            return
+
+        if target_layer.addFeature(new_feature):
+            run.inserted += 1
+            return
+        run.add_failed += 1
+        run.errors.append(self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_ADD_FEATURE_FAILED))
+
+    def _finish_transfer(self, run: _TransferRun) -> tuple[int, int, int, list[str]]:
+        """Report the problems, then commit, or roll back when any feature failed."""
+        target_layer = run.target_layer
+        errors = run.errors
+        if run.value_problems:
+            # One entry, so the result dialog's five-error limit cannot drop the features' own errors.
+            errors.insert(0, self._value_problems_note(run.value_problems))
+            self._log_value_problems(run.value_problems)
+
+        if run.transform_failed:
+            # First in the list: the result dialog shows only the first five errors.
+            errors.insert(
+                0,
+                self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_GEOMETRY_TRANSFORM_FAILED).format(
+                    count=run.transform_failed
+                ),
+            )
+
+        if run.transform_failed or run.add_failed:
+            # Part of the features would be on the layer: none is, so the transfer can be run again.
+            target_layer.rollBack()
+            return 0, 0, 0, errors
+
+        if not target_layer.commitChanges():
+            commit_errors = "; ".join(target_layer.commitErrors() or [])
+            target_layer.rollBack()
+            return 0, 0, 0, [commit_errors or self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_COMMIT_FAILED)]
+
+        self._last_transfer_written = True
+        target_layer.updateFields()
+        target_layer.triggerRepaint()
+        return run.inserted, run.updated, run.skipped, errors
+
+    def _abort_transfer(self, target_layer: QgsVectorLayer, started_edit: bool, exc: Exception) -> None:
+        """Roll back an edit session this transfer started and log the failure."""
         try:
-            started_edit = bool(target_layer.startEditing())
-            if not started_edit:
-                return 0, 0, 0, [self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_EDIT_START_FAILED)]
-
-            for source_feature in source_layer.getFeatures():
-                identity_value = self._identity_key(source_feature.attribute(source_identity)) if source_identity else ""
-                target_feature_id = existing_by_identity.get(identity_value) if identity_value else None
-                source_geometry = source_feature.geometry()
-                geometry = self._transformed_geometry(source_geometry, transform)
-                if geometry is None and source_geometry is not None and not source_geometry.isEmpty():
-                    # Writing untransformed or inf coordinates would corrupt the target layer.
-                    transform_failed += 1
-                    continue
-
-                if target_feature_id is not None:
-                    changed = False
-                    if geometry is not None and not geometry.isEmpty():
-                        if target_layer.changeGeometry(target_feature_id, geometry):
-                            changed = True
-
-                    for row in mapping_rows:
-                        actual_target = target_field_map.get(str(row.get("target") or "").lower())
-                        if not actual_target:
-                            continue
-                        target_index = target_layer.fields().indexFromName(actual_target)
-                        if target_index < 0:
-                            continue
-                        has_value, value = self._mapped_value_for_feature(source_feature, row)
-                        if not has_value:
-                            continue
-                        problems_before = len(value_problems)
-                        coerced = self._coerce_value_for_field(target_layer.fields()[target_index], value, value_problems)
-                        if len(value_problems) > problems_before:
-                            # A value that does not fit must not wipe the value the feature already has.
-                            continue
-                        if target_layer.changeAttributeValue(target_feature_id, target_index, coerced):
-                            changed = True
-
-                    if changed:
-                        updated += 1
-                    else:
-                        skipped += 1
-                    continue
-
-                new_feature = QgsFeature(target_layer.fields())
-                if geometry is not None and not geometry.isEmpty():
-                    new_feature.setGeometry(geometry)
-
-                assigned_any = False
-                for row in mapping_rows:
-                    actual_target = target_field_map.get(str(row.get("target") or "").lower())
-                    if not actual_target:
-                        continue
-                    target_index = target_layer.fields().indexFromName(actual_target)
-                    if target_index < 0:
-                        continue
-                    has_value, value = self._mapped_value_for_feature(source_feature, row)
-                    if not has_value:
-                        continue
-                    coerced = self._coerce_value_for_field(target_layer.fields()[target_index], value, value_problems)
-                    new_feature.setAttribute(actual_target, coerced)
-                    assigned_any = True
-
-                if not assigned_any and (geometry is None or geometry.isEmpty()):
-                    skipped += 1
-                    continue
-
-                if target_layer.addFeature(new_feature):
-                    inserted += 1
-                else:
-                    add_failed += 1
-                    errors.append(self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_ADD_FEATURE_FAILED))
-
-            if value_problems:
-                # One entry, so the result dialog's five-error limit cannot drop the features' own errors.
-                errors.insert(0, self._value_problems_note(value_problems))
-                self._log_value_problems(value_problems)
-
-            if transform_failed:
-                # First in the list: the result dialog shows only the first five errors.
-                errors.insert(
-                    0,
-                    self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_GEOMETRY_TRANSFORM_FAILED).format(
-                        count=transform_failed
-                    ),
-                )
-
-            if transform_failed or add_failed:
-                # Part of the features would be on the layer: none is, so the transfer can be run again.
+            if started_edit and target_layer.isEditable():
                 target_layer.rollBack()
-                return 0, 0, 0, errors
-
-            if not target_layer.commitChanges():
-                commit_errors = "; ".join(target_layer.commitErrors() or [])
-                target_layer.rollBack()
-                return 0, 0, 0, [commit_errors or self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_COMMIT_FAILED)]
-
-            self._last_transfer_written = True
-            target_layer.updateFields()
-            target_layer.triggerRepaint()
-            return inserted, updated, skipped, errors
-        except Exception as exc:  # QGIS provider edit/commit boundary: errors are not known in advance
-            try:
-                if started_edit and target_layer.isEditable():
-                    target_layer.rollBack()
-            except Exception as rollback_exc:  # provider rollback inside the handler: nothing may escape
-                PythonFailLogger.log_exception(
-                    rollback_exc,
-                    module=Module.SETTINGS.value,
-                    event="geospatial_layer_mapper_rollback_failed",
-                    extra={"module_name": self._module_name},
-                )
+        except Exception as rollback_exc:  # provider rollback inside the handler: nothing may escape
             PythonFailLogger.log_exception(
-                exc,
+                rollback_exc,
                 module=Module.SETTINGS.value,
-                event="geospatial_layer_mapper_transfer_failed",
+                event="geospatial_layer_mapper_rollback_failed",
                 extra={"module_name": self._module_name},
             )
-            return 0, 0, 0, [self._lang.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_TRANSFER_FAILED)]
+        PythonFailLogger.log_exception(
+            exc,
+            module=Module.SETTINGS.value,
+            event="geospatial_layer_mapper_transfer_failed",
+            extra={"module_name": self._module_name},
+        )
 
     @staticmethod
     def _resolve_first_field(field_map: dict[str, str], candidates: tuple[str, ...]) -> str:
