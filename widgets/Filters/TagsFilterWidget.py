@@ -117,3 +117,4 @@ class TagsFilterWidget(FilterLoadingMixin, QWidget):
         self.picker.set_status(f"{text[:60]}…", tooltip=text)
         self._loaded = False
         self.loadFinished.emit(False)
+        self._offer_retry()

@@ -40,6 +40,12 @@ class SettingsModulePreferencesMixin:
         self._load_not_started_status_preferences()
 
     def _ensure_saved_preference_widgets_loaded(self) -> None:
+        """Every list that is not loaded gets its data back on (re)activation.
+
+        Leaving Settings clears and disables the lists. A list with saved choices, or one on screen, loads now;
+        a hidden one waits for the user again. Without that, a user with nothing saved yet (sent here by the
+        "set up first" warning) could not open the list after leaving Settings once.
+        """
         targets = [
             (self._status_filter_widget, self._pend_status_preferences),
             (self._tags_filter_widget, self._pend_tag_preferences),
@@ -47,9 +53,12 @@ class SettingsModulePreferencesMixin:
             (self._not_started_status_filter_widget, self._pend_not_started_status_preferences),
         ]
         for widget, selected_ids in targets:
-            if widget is None or not selected_ids:
+            if widget is None or widget.is_loaded():
                 continue
-            widget.ensure_loaded()
+            if selected_ids or widget.isVisible():
+                widget.ensure_loaded()
+            else:
+                self._install_lazy_filter_loader(widget)
 
     def _write_preference_states(self) -> bool:
         """Write the changed preferences; True only when every write succeeded.
@@ -174,7 +183,7 @@ class SettingsModulePreferencesMixin:
                 if callable(ensure_loaded):
                     try:
                         ensure_loaded()
-                    except Exception as exc:
+                    except Exception as exc:  # Qt eventFilter starting a filter data load: nothing may escape
                         self._log_error("settings_module_filter_lazy_load_failed", exc, extra={"widget": type(obj).__name__})
                 to_remove = {obj}
                 for target in list(self._lazy_filter_widgets):
@@ -244,7 +253,7 @@ class SettingsModulePreferencesMixin:
             normalized = {str(v) for v in (selected_ids or [])} if stringify else set(selected_ids or [])
             self._apply_pending_preference_set(support_key, normalized)
             self._emit_pending_changed(self.has_pending_changes())
-        except Exception as exc:
+        except Exception as exc:  # selectionChanged slot: nothing may escape
             self._log_error(self._preference_error_event(support_key), exc)
 
     def _on_not_started_status_selection_changed(self, *, widget=None, ids=None) -> None:
@@ -252,5 +261,5 @@ class SettingsModulePreferencesMixin:
             selected_ids = ids if ids is not None else (widget.selected_ids() if widget is not None else [])
             self._pend_not_started_status_preferences = {str(value).strip() for value in (selected_ids or []) if str(value).strip()}
             self._emit_pending_changed(self.has_pending_changes())
-        except Exception as exc:
+        except Exception as exc:  # selectionChanged slot: nothing may escape
             self._log_error("settings_module_not_started_status_selection_failed", exc)

@@ -36,7 +36,7 @@ class ModuleLabelsWidget(QFrame):
         if callable(raw_value):
             try:
                 raw_value = raw_value()
-            except Exception as exc:
+            except Exception as exc:  # value callback supplied by a module's label definition: errors unknown
                 PythonFailLogger.log_exception(
                     exc,
                     module=Module.SETTINGS.value,
@@ -53,7 +53,7 @@ class ModuleLabelsWidget(QFrame):
         if callable(formatter):
             try:
                 formatted = formatter(raw_value)
-            except Exception as exc:
+            except Exception as exc:  # formatter supplied by a module's label definition: errors unknown
                 PythonFailLogger.log_exception(
                     exc,
                     module=Module.SETTINGS.value,
@@ -169,7 +169,7 @@ class ModuleLabelsWidget(QFrame):
             new_value = handler(self.module_key, key, current)
             if new_value not in (None, ""):
                 self._update_label_value(key, str(new_value), value_label)
-        except Exception as exc:
+        except Exception as exc:  # button callback running a module's handler: nothing may escape
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -225,10 +225,7 @@ class ModuleLabelsWidget(QFrame):
                     widget.setProperty("rawValue", "")
                     widget.style().unpolish(widget)
                     widget.style().polish(widget)
-        except Exception as exc:
-            from ....Logs.python_fail_logger import PythonFailLogger
-            from ....constants.module_names import Module
-
+        except RuntimeError as exc:  # a label widget was already deleted
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,

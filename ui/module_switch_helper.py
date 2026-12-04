@@ -416,15 +416,17 @@ class ModuleSwitchHelper:
             target_key=target_key,
         )
 
+        # Unsaved settings are asked about first: saving them may be exactly what makes the target module ready.
+        # The other way round, a user who had just filled in Settings was sent back with "set up first".
+        if not ModuleSwitchHelper._confirm_navigation(previous_module_name, dlg):
+            return
+
         if ModuleSwitchHelper._redirect_to_settings_for_incomplete_setup(
             dlg=dlg,
             module_manager=module_manager,
             previous_module_name=previous_module_name,
             target_key=target_key,
         ):
-            return
-
-        if not ModuleSwitchHelper._confirm_navigation(previous_module_name, dlg):
             return
 
         ModuleSwitchHelper._is_switching = True

@@ -1,6 +1,6 @@
 
 from qgis.PyQt.QtWidgets import QWidget, QVBoxLayout, QScrollArea, QFrame, QHBoxLayout, QPushButton
-from qgis.PyQt.QtCore import pyqtSignal, QTimer
+from qgis.PyQt.QtCore import QTimer
 from ...utils.auth.user_utils import UserUtils
 from ...ui.theme_manager import ThemeManager
 from ...utils.settings_logic import SettingsLogic
@@ -35,8 +35,6 @@ class SettingsModule(TokenMixin, QWidget):
     This module supports dynamic theme switching via ThemeManager.apply_module_style.
     Call retheme_settings() to re-apply QSS after a theme change.
     """
-    # Signals for user action buttons
-    addShpClicked = pyqtSignal()
 
     def __init__(
             self,
@@ -170,7 +168,7 @@ class SettingsModule(TokenMixin, QWidget):
                 if kind == "archive":
                     return bool(card.sync_archive_layer_selection(layer_name, force=force))
                 return bool(card.sync_main_layer_selection(layer_name, force=force))
-            except Exception as exc:
+            except Exception as exc:  # entry for other modules' flows; the card resolves QGIS layers
                 PythonFailLogger.log_exception(
                     exc,
                     module=Module.SETTINGS.value,
@@ -191,6 +189,8 @@ class SettingsModule(TokenMixin, QWidget):
         self.mark_activated(self._active_token)
         if self._project_base_layers_card is not None:
             self._project_base_layers_card.on_settings_activate()
+        # A card may have changed while Settings was hidden (e.g. a flow syncing a layer); show its real state.
+        self._update_dirty_state()
         self._refresh_user_info()
 
     def _refresh_user_info(self):
@@ -378,6 +378,9 @@ class SettingsModule(TokenMixin, QWidget):
         if self._project_base_layers_card is not None:
             self._on_geospatial_mode_changed(self._project_base_layers_card._pend_setup_mode == self._project_base_layers_card.SETUP_MODE_GEOSPATIAL)
         self._sync_property_management_card()
+        # Activation may keep or reload card state and _on_user_payload_ready just cleared the footer:
+        # recompute it from the cards now instead of waiting for their deferred pendingChanged.
+        self._update_dirty_state()
 
     def _clear_user_worker_refs(self):
         self._user_fetch_thread = None
@@ -403,21 +406,15 @@ class SettingsModule(TokenMixin, QWidget):
         if self._project_base_layers_card is not None:
             try:
                 self._project_base_layers_card.on_settings_deactivate()
-            except Exception as exc:
+            except Exception as exc:  # module lifecycle: one card must not stop the others
                 self._log_settings_exception(exc, "settings_project_base_layers_deactivate_failed")
 
         # Deactivate module cards to free memory
         for card in self._module_cards.values():
             try:
                 card.on_settings_deactivate()
-            except Exception as exc:
+            except Exception as exc:  # module lifecycle: one card must not stop the others
                 self._log_settings_exception(exc, "settings_card_deactivate_failed")
-
-    def reset(self):
-        pass
-
-    def run(self):
-        pass
 
     def get_widget(self):
         """Return self as the widget for module system compatibility."""
@@ -479,12 +476,11 @@ class SettingsModule(TokenMixin, QWidget):
             if not self._apply_user_settings():
                 failed.append(self._card_label(self._user_card))
             self._sync_map_overlay_after_apply()
-        except Exception as exc:
+        except Exception as exc:  # Confirm button slot: nothing may escape
             self._log_settings_exception(exc, "settings_apply_failed")
             failed.append(self.lang_manager.translate(TranslationKeys.SETTINGS_BASE_CARD_TEXT))
 
-        # Recompute dirty state using both logic + cards
-        self._set_dirty(self.has_unsaved_changes())
+        self._update_dirty_state()
         if failed:
             self._show_apply_failed(failed)
             return False
@@ -493,7 +489,7 @@ class SettingsModule(TokenMixin, QWidget):
     def _apply_card(self, card) -> bool:
         try:
             return card.apply() is not False
-        except Exception as exc:
+        except Exception as exc:  # card save boundary (settings/project writes): one card must not stop the others
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -505,14 +501,14 @@ class SettingsModule(TokenMixin, QWidget):
     def _apply_user_settings(self) -> bool:
         try:
             return self.logic.apply_pending_changes() is not False
-        except Exception as exc:
+        except Exception as exc:  # settings write boundary: the storage errors are not known in advance
             self._log_settings_exception(exc, "settings_user_apply_failed")
             return False
 
     def _sync_map_overlay_after_apply(self) -> None:
         try:
             self._sync_map_overlay_from_settings()
-        except Exception as exc:
+        except Exception as exc:  # QGIS map canvas panel: its errors are not known in advance
             self._log_settings_exception(exc, "settings_map_overlay_sync_failed")
 
     @staticmethod
@@ -529,7 +525,7 @@ class SettingsModule(TokenMixin, QWidget):
                 self.lang_manager.translate(TranslationKeys.SETTINGS_APPLY_FAILED_BODY).format(cards=cards_text),
                 parent=self,
             )
-        except Exception as exc:
+        except Exception as exc:  # runs inside the Confirm slot: a failed warning must not abort QGIS
             self._log_settings_exception(exc, "settings_apply_failed_warning_failed")
 
     def revert_pending_changes(self):
@@ -562,9 +558,8 @@ class SettingsModule(TokenMixin, QWidget):
                             actions_on=bool(self.logic.get_original_map_overlay_enabled()))
 
     def _update_dirty_state(self):
-        # Combine user-card dirty with module cards dirty
-        dirty = self.logic.has_unsaved_changes() or self._any_module_dirty()
-        self._set_dirty(dirty)
+        """Show the footer from the view's real unsaved state (one source: has_unsaved_changes)."""
+        self._set_dirty(self.has_unsaved_changes())
 
     def _on_geospatial_mode_changed(self, active: bool) -> None:
         for card in self._module_cards.values():
@@ -588,13 +583,12 @@ class SettingsModule(TokenMixin, QWidget):
             self._footer_confirm.setEnabled(self._pending_changes)
 
     def has_unsaved_changes(self) -> bool:
-        # Combine user logic dirty with module card pending state
+        """The view's unsaved state: user settings or any card pending. The only place it is computed."""
         try:
             logic_dirty = self.logic.has_unsaved_changes()
             module_dirty = self._any_module_dirty()
             return bool(logic_dirty or module_dirty)
-        except Exception as exc:
-            # If everything fails, assume dirty to avoid data loss
+        except Exception as exc:  # kept broad on purpose: assume dirty to avoid data loss
             PythonFailLogger.log_exception(exc, module=Module.SETTINGS.value, event="settings_unsaved_check_failed")
             return True
 
@@ -643,9 +637,9 @@ class SettingsModule(TokenMixin, QWidget):
                 self.revert_pending_changes()
                 return True
             return False
-        except Exception as e:
+        except Exception as exc:  # navigation/close guard boundary: prompt and save errors must not escape
             PythonFailLogger.log_exception(
-                e,
+                exc,
                 module=Module.SETTINGS.value,
                 event="settings_navigation_prompt_failed",
             )

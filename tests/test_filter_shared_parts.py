@@ -23,6 +23,7 @@ from Kavitro_dev.python.api_actions import APIModuleActions
 from Kavitro_dev.utils.FilterHelpers.FilterHelper import FilterHelper
 from Kavitro_dev.constants.module_names import ModuleSupports
 from Kavitro_dev.python.tag_catalog import TagCatalog
+from Kavitro_dev.widgets.Filters import filter_widget_parts as parts_module
 from Kavitro_dev.widgets.Filters.StatusFilterWidget import StatusFilterWidget
 from Kavitro_dev.widgets.Filters.TagsFilterWidget import TagsFilterWidget
 from Kavitro_dev.widgets.Tags.grouped_tag_picker import _TagPickerControl, _TagPickerPopup
@@ -685,3 +686,62 @@ class PickerPopupClearLayoutTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RetryAfterFailedLoadTest(RealFilterCase):
+    """A list whose load failed tries again on a click instead of staying dead until Settings reopen."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        patch.object(parts_module, "start_worker", return_value=None).start()
+        self.addCleanup(patch.stopall)
+
+    @staticmethod
+    def press(target) -> None:
+        QCoreApplication.sendEvent(target, QMouseEvent(
+            QEvent.Type.MouseButtonPress, QPointF(2, 2), QPointF(2, 2),
+            Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+
+    def fail(self, widget) -> None:
+        widget._handle_load_error("boom", None, widget._load_request_id)
+
+    def test_a_click_on_any_part_of_a_failed_list_loads_it_again_once(self) -> None:
+        for widget in self.widgets:
+            with self.subTest(widget=type(widget).__name__):
+                self.fail(widget)
+                self.assertTrue(widget._retry_armed)
+                self.assertTrue(widget.toolTip())
+                part = widget.findChildren(QWidget)[0]
+                before = widget._load_request_id
+
+                self.press(part)
+
+                self.assertEqual(widget._load_request_id, before + 1)
+                self.assertFalse(widget._retry_armed)
+                self.assertEqual(widget.toolTip(), "")
+                self.press(part)
+                self.assertEqual(widget._load_request_id, before + 1)
+
+    def test_a_disabled_list_still_hears_the_click(self) -> None:
+        widget = self.types
+        self.fail(widget)
+        disabled = [part for part in widget.findChildren(QWidget) if not part.isEnabled()]
+        self.assertTrue(disabled)
+        before = widget._load_request_id
+
+        self.press(disabled[0])
+
+        self.assertEqual(widget._load_request_id, before + 1)
+
+    def test_a_late_answer_for_an_old_load_does_not_offer_a_retry(self) -> None:
+        for widget in self.widgets:
+            with self.subTest(widget=type(widget).__name__):
+                widget._handle_load_error("boom", None, widget._load_request_id - 1)
+                self.assertFalse(widget._retry_armed)
+
+    def test_a_working_list_takes_its_clicks_as_before(self) -> None:
+        for widget in self.widgets:
+            with self.subTest(widget=type(widget).__name__):
+                before = widget._load_request_id
+                self.press(widget)
+                self.assertEqual(widget._load_request_id, before)

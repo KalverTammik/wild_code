@@ -284,7 +284,7 @@ class UserSettingsCard(SettingsBaseCard):
     def _register_click_target(self, widget, checkbox):
         try:
             widget.installEventFilter(self)
-        except Exception as exc:
+        except RuntimeError as exc:  # the widget was already deleted
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,

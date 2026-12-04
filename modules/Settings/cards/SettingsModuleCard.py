@@ -47,12 +47,12 @@ class SettingsModuleCard(
         module_labels=None,
         logic=None,
     ):
-        # Ikon pealkirjale
+        # Icon for the title
         icon_path = ModuleIconPaths.get_module_icon(module_name.lower())
         super().__init__(lang_manager, translated_name, icon_path)
 
-        # Kasuta kanonilist võtmekuju (lowercase) KÕIKJAL
-        self.module_key = (module_name).lower().strip()  # võtmekoju (nt "property")
+        # Use the canonical key form (lowercase) EVERYWHERE
+        self.module_key = (module_name).lower().strip()  # key form (e.g. "property")
         self.supports_archive = bool(supports_archive_layer) or (self.module_key == Module.PROPERTY.value)
         self._pending_emit_scheduled = False
         self._last_pending_state: bool | None = None
@@ -82,7 +82,7 @@ class SettingsModuleCard(
         self._lazy_filter_widgets: set[QWidget] = set()
         self._project_bound = False
         self._layer_signals_connected = False
-        # Originaal vs pending
+        # Saved (original) vs pending
         self._orig_element_name = ""
         self._orig_archive_name = ""
         self._pend_element_name = ""
@@ -96,7 +96,7 @@ class SettingsModuleCard(
         self._orig_tag_preferences = set()
         self._pend_tag_preferences = set()
 
-        # Filtrite viidad
+        # Filter widget references
         self._status_filter_widget: StatusFilterWidget | None = None
         self._not_started_status_filter_widget: NotStartedStatusFilterWidget | None = None
         self._type_filter_widget: TypeFilterWidget | None = None
@@ -152,7 +152,7 @@ class SettingsModuleCard(
                     layout.removeWidget(self._property_management_widget)
                     self._property_management_widget.setParent(None)
                     self._property_management_widget.deleteLater()
-                except Exception as exc:
+                except RuntimeError as exc:  # the widget was already deleted
                     self._log_error("settings_property_card_remove_management_failed", exc)
                 self._property_management_widget = None
             container.setVisible(False)
@@ -173,7 +173,7 @@ class SettingsModuleCard(
                 target_layer=target_layer,
                 parent=self,
             )
-        except Exception as exc:
+        except Exception as exc:  # button callback: nothing may escape
             self._log_error(
                 "geospatial_layer_mapper_open_failed",
                 exc,
@@ -181,7 +181,7 @@ class SettingsModuleCard(
             )
             ModernMessageDialog.show_warning(
                 self.lang_manager.translate(TranslationKeys.ERROR),
-                str(exc),
+                self.lang_manager.translate(TranslationKeys.GEOSPATIAL_LAYER_MAPPER_OPEN_FAILED),
             )
 
     def _on_primary_layer_changed(self, layer: QgsMapLayer | None) -> None:
@@ -208,8 +208,7 @@ class SettingsModuleCard(
             self._pending_emit_scheduled = False
             if self._last_pending_state is None or not is_usable(self):
                 return
-            if not self.isVisible():
-                return
+            # Emit also while hidden: the view's footer must follow a change made while Settings is not shown.
             self.pendingChanged.emit(bool(self._last_pending_state))
 
         QTimer.singleShot(0, _flush)
@@ -228,7 +227,14 @@ class SettingsModuleCard(
                 project=project,
                 handler=self._on_project_layers_changed,
             )
-        # Lae algsed layer-nimed
+        if self.has_pending_changes():
+            # The user changed this card after Settings opened, before the user data arrived and activated
+            # the cards again. Leaving Settings asks to save or discard, so this pending state is fresh: keep it.
+            self._ensure_saved_preference_widgets_loaded()
+            self._apply_geospatial_visibility()
+            return
+
+        # Load the saved layer names
         layer_state = self.logic.get_module_layer_ids(self.module_key, include_archive=self.supports_archive)
         next_element = layer_state.get("element", "")
         next_archive = "" if not self.supports_archive else layer_state.get("archive", "")
@@ -239,7 +245,7 @@ class SettingsModuleCard(
             self._orig_archive_name = next_archive
             self._pend_archive_name = next_archive
 
-        # Lae status/type/tag eelistused
+        # Load the status/type/tag preferences
         self._load_preference_states()
         self._ensure_saved_preference_widgets_loaded()
         # Load label values from settings and sync UI
@@ -250,7 +256,7 @@ class SettingsModuleCard(
                 self._labels_widget.set_label_value(k, v)
 
 
-        # Taasta layeri valikud (vaid kui kiht on olemas)
+        # Restore the layer selections (only when the layer exists)
         self._restore_layer_selections(
             element_name=self._orig_element_name,
             archive_name=self._orig_archive_name,
@@ -279,20 +285,20 @@ class SettingsModuleCard(
                 continue
             try:
                 widget.clear_data()
-            except Exception as exc:
+            except Exception as exc:  # deactivate lifecycle: a filter widget's cleanup errors are not known
                 self._log_error("settings_card_clear_data_failed", exc, extra={"widget": type(widget).__name__})
                 continue
 
         if self._labels_widget:
             try:
                 self._labels_widget.clear_data()
-            except Exception as exc:
+            except Exception as exc:  # deactivate lifecycle: same guard as the filter widgets above
                 self._log_error(
                     "settings_card_clear_data_failed", exc, extra={"widget": type(self._labels_widget).__name__}
                 )
         try:
             self._set_status_text_if_changed("")
-        except Exception as exc:
+        except RuntimeError as exc:  # the status label was already deleted
             self._log_error("settings_module_clear_status_failed", exc)
 
         # Keep map layer combo bindings to avoid expensive rebinds on next open
@@ -335,7 +341,7 @@ class SettingsModuleCard(
         archive_changed = self.supports_archive and self._pend_archive_name != self._orig_archive_name
         try:
             ok = self._write_pending_values()
-        except Exception as exc:
+        except Exception as exc:  # settings write boundary: the storage errors are not known in advance
             self._log_error("settings_module_apply_failed", exc, extra={"module": self.module_key})
             ok = False
         if not ok:
@@ -400,7 +406,7 @@ class SettingsModuleCard(
         self._emit_pending_changed(False)
 
     def _update_stored_values_display(self):
-        """Footeris voolav kokkuvõte salvestatud väärtustest."""
+        """The running summary of the saved values in the card footer."""
         try:
             def display_for(combo, fallback_name: str) -> str:
                 try:
@@ -419,16 +425,16 @@ class SettingsModuleCard(
 
             parts = []
             if element_name:
-                parts.append(f"📄 Main: {element_name}")
+                parts.append(self.lang_manager.translate(TranslationKeys.SETTINGS_MAIN_LAYER_VALUE).format(name=element_name))
             if archive_name:
-                parts.append(f"📁 Archive: {archive_name}")
+                parts.append(self.lang_manager.translate(TranslationKeys.SETTINGS_ARCHIVE_LAYER_VALUE).format(name=archive_name))
 
             if parts:
                 values_text = ", ".join(parts)
                 self._set_status_text_if_changed(self.lang_manager.translate(TranslationKeys.SETTINGS_ACTIVE_LAYERS).format(layers=values_text))
             else:
                 self._set_status_text_if_changed(self.lang_manager.translate(TranslationKeys.SETTINGS_NO_LAYERS_CONFIGURED))
-        except Exception as exc:
+        except Exception as exc:  # QGIS layer lookup, run from layer-change slots: nothing may escape
             self._log_error("settings_module_update_status_failed", exc)
             self._set_status_text_if_changed(self.lang_manager.translate(TranslationKeys.SETTINGS_LOADED))
 
@@ -473,9 +479,9 @@ class SettingsModuleCard(
             self._emit_pending_changed(self.has_pending_changes())
         except Exception as exc:  # button callback: nothing may escape
             self._log_error("settings_module_reset_failed", exc)
-            self.set_status_text(f"❌ {self.lang_manager.translate(TranslationKeys.SETTINGS_RESET_FAILED)}: {exc}", True)
+            self.set_status_text(self.lang_manager.translate(TranslationKeys.SETTINGS_RESET_FAILED), True)
 
-    # --- Eelistused (settings) ---
+    # --- Preferences (settings) ---
 
     def _on_project_layers_changed(self, *args) -> None:
         self._restore_layer_selections(
@@ -488,7 +494,7 @@ class SettingsModuleCard(
         if self.supports_archive and self._archive_picker:
             SettingsLayerHelper.restore_combo_selection(self._archive_picker, archive_name)
 
-    # --- Layer valiku handlerid ---
+    # --- Layer selection handlers ---
     def _update_pending_layer_selection(self, *, layer_id: str, target_attr: str) -> None:
         setattr(self, target_attr, str(layer_id or "").strip())
         self._update_stored_values_display()

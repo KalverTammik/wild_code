@@ -213,7 +213,7 @@ class SettingsTempLayerMixin:
             if backup_path:
                 ready_text += "\n\n" + translate(TranslationKeys.TEMP_LAYER_BACKUP_NOTE).format(backup=backup_path)
             ModernMessageDialog.show_info(translate(TranslationKeys.SUCCESS), ready_text)
-        except Exception as exc:
+        except Exception as exc:  # button callback: nothing may escape
             PythonFailLogger.log_exception(exc, module=Module.SETTINGS.value, event=flow.failure_event)
             ModernMessageDialog.show_warning(
                 translate(TranslationKeys.ERROR),
@@ -224,6 +224,6 @@ class SettingsTempLayerMixin:
                         or self._orig_element_name
                         or helper.DEFAULT_LAYER_NAME
                     ),
-                    error=str(exc),
+                    error=translate(TranslationKeys.SETTINGS_DETAILS_IN_LOG),
                 ),
             )

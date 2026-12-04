@@ -1,9 +1,10 @@
 """Parts the filter widgets share: loading state, the request token lookup and the picker's control and popup."""
 from __future__ import annotations
 
-from qgis.PyQt.QtCore import Qt, pyqtSignal
+from qgis.PyQt.QtCore import QEvent, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
+from ...languages.translation_keys import TranslationKeys
 from ...python.workers import FunctionWorker, start_worker
 from ...utils.qt_objects import is_deleted
 from ...utils.FilterHelpers.FilterHelper import FilterHelper
@@ -15,8 +16,10 @@ class FilterLoadingMixin:
     """For a QWidget that fills itself in a worker thread. Goes before QWidget in the bases.
 
     The widget sets `_loaded`, `_worker`, `_worker_thread` and `_load_request_id`, and has `reload`, `_fetch_options`,
-    `_handle_load_success` and `_handle_load_error`.
+    `_handle_load_success` and `_handle_load_error`. Its `_handle_load_error` calls `_offer_retry`.
     """
+
+    _retry_armed = False
 
     def ensure_loaded(self) -> None:
         if not self._loaded:
@@ -34,7 +37,34 @@ class FilterLoadingMixin:
         self._worker = None
         self._worker_thread = None
 
+    def _offer_retry(self) -> None:
+        """After a failed load a click on the list tries again, instead of leaving it dead until Settings reopen.
+
+        The list is disabled then, so the click is caught on the widget and all its parts.
+        """
+        if self._retry_armed:
+            return
+        self._retry_armed = True
+        self.setToolTip(self._lang.translate(TranslationKeys.FILTER_LOAD_RETRY_HINT))
+        for target in (self, *self.findChildren(QWidget)):
+            target.installEventFilter(self)
+
+    def _withdraw_retry(self) -> None:
+        if not self._retry_armed:
+            return
+        self._retry_armed = False
+        self.setToolTip("")
+        for target in (self, *self.findChildren(QWidget)):
+            target.removeEventFilter(self)
+
+    def eventFilter(self, watched, event) -> bool:
+        if self._retry_armed and event.type() == QEvent.Type.MouseButtonPress:
+            self.reload()
+            return True
+        return super().eventFilter(watched, event)
+
     def _start_async_load(self) -> None:
+        self._withdraw_retry()
         FilterHelper.cancel_pending_load(self, invalidate_request=False)
         token = self._current_token()
         request_id = self._load_request_id

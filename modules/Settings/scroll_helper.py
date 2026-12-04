@@ -20,11 +20,8 @@ class SettingsScrollHelper:
         if not settings_module.is_token_active(None):
             return
 
-        # Rebuild cards if not ready (allowed modules only)
-        if not settings_module._module_cards:
-            allowed = settings_module._allowed_modules or []
-            settings_module._ensure_module_cards(allowed_modules=allowed)
-
+        # Only look the card up: building and activating cards belongs to the user-data flow
+        # (SettingsModule._on_user_payload_ready), which resolves a pending focus itself.
         # Locate the target card
         target_card = None
         for name, card in settings_module._module_cards.items():
@@ -79,7 +76,7 @@ class SettingsScrollHelper:
                     module=Module.SETTINGS.value,
                     event="settings_scroll_aborted_deleted_widget",
                 )
-            except Exception as exc:
+            except Exception as exc:  # QTimer callback: nothing may escape
                 PythonFailLogger.log_exception(
                     exc,
                     module=Module.SETTINGS.value,

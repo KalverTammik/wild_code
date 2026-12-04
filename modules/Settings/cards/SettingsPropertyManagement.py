@@ -156,7 +156,7 @@ class PropertyManagementUI(SettingsBaseCard):
     def _get_safe_parent_window(self):
         try:
             w = self.window()
-        except Exception as exc:
+        except RuntimeError as exc:  # this widget was already deleted
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -236,7 +236,7 @@ class PropertyManagementUI(SettingsBaseCard):
         """Emergency delete-by-id dialog (legacy)."""
         try:
             open_remove_by_id_dialog(self)
-        except Exception as exc:
+        except Exception as exc:  # button callback: nothing may escape
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -327,7 +327,7 @@ class PropertyManagementUI(SettingsBaseCard):
                 kind="archive",
                 force=True,
             )
-        except Exception as exc:
+        except Exception as exc:  # cross-view call into the plugin dialog and Settings view, after an import: must not escape
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -423,11 +423,11 @@ class PropertyManagementUI(SettingsBaseCard):
 
     @staticmethod
     def _best_effort_ui_call(func, *args, event: str, **kwargs) -> bool:
-        """Best-effort UI helper: logs failures and returns explicit success/failure."""
+        """Best-effort Qt widget call: logs a deleted widget and returns explicit success/failure."""
         try:
             func(*args, **kwargs)
             return True
-        except Exception as exc:
+        except RuntimeError as exc:  # the widget was already deleted
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -459,7 +459,7 @@ class PropertyManagementUI(SettingsBaseCard):
                 count += 1
                 if count >= 3:
                     break
-        except Exception as exc:
+        except Exception as exc:  # QGIS data provider read: its errors are not known in advance
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,

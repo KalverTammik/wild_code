@@ -7,13 +7,19 @@ class SettingsCardBuildService:
         created_cards = []
         try:
             cards_container.setUpdatesEnabled(False)
-        except Exception as exc:
+        except RuntimeError as exc:  # the container was already deleted
             if callable(log_error):
                 log_error(exc, "settings_cards_disable_updates_failed")
 
         try:
             for module_name in pending_names:
-                card = create_card(module_name)
+                try:
+                    card = create_card(module_name)
+                except Exception as exc:  # building a card builds its module's widgets; one bad card must not
+                    # stop the others (the rest of the view, and the focus on the module the user asked for)
+                    if callable(log_error):
+                        log_error(exc, "settings_card_create_failed")
+                    continue
                 module_cards[module_name] = card
                 insert_at = max(0, cards_layout.count() - 1)
                 cards_layout.insertWidget(insert_at, card)
@@ -22,7 +28,7 @@ class SettingsCardBuildService:
             try:
                 cards_container.setUpdatesEnabled(True)
                 cards_container.update()
-            except Exception as exc:
+            except RuntimeError as exc:  # the container was already deleted
                 if callable(log_error):
                     log_error(exc, "settings_cards_enable_updates_failed")
 
@@ -36,7 +42,7 @@ class SettingsCardBuildService:
             started = time.monotonic()
             try:
                 activate_card(card)
-            except Exception as exc:
+            except Exception as exc:  # card activation boundary (settings, QGIS project, filter loads): one card must not stop the others
                 if callable(log_error):
                     log_error(exc, "settings_card_activate_failed")
             elapsed_ms = int((time.monotonic() - started) * 1000)
@@ -93,7 +99,7 @@ class SettingsCardBuildService:
             return
         try:
             card.on_settings_deactivate()
-        except Exception as exc:
+        except Exception as exc:  # card lifecycle: the card must still be removed
             log_error(exc, "settings_card_deactivate_failed")
         try:
             card.pendingChanged.disconnect(on_pending_changed)
@@ -101,10 +107,10 @@ class SettingsCardBuildService:
             log_error(exc, "settings_card_disconnect_failed")
         try:
             cards_layout.removeWidget(card)
-        except Exception as exc:
+        except RuntimeError as exc:  # the layout or the card was already deleted
             log_error(exc, "settings_card_remove_failed")
         try:
             card.setParent(None)
             card.deleteLater()
-        except Exception as exc:
+        except RuntimeError as exc:  # the card was already deleted
             log_error(exc, "settings_card_delete_failed")

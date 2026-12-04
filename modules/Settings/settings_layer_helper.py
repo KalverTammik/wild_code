@@ -16,7 +16,7 @@ class SettingsLayerHelper:
             current = combo.project()
             if current is project:
                 return
-        except Exception as exc:
+        except RuntimeError as exc:  # the picker was already deleted
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -33,7 +33,7 @@ class SettingsLayerHelper:
             return
         try:
             resolved_id = MapHelpers.resolve_layer_id(stored_name)
-        except Exception as exc:
+        except Exception as exc:  # QGIS project layer lookup: its errors are not known in advance
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -47,7 +47,7 @@ class SettingsLayerHelper:
         try:
             combo.blockSignals(True)
             combo.setLayer(layer)
-        except Exception as exc:
+        except RuntimeError as exc:  # the picker or the layer was already deleted
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -82,7 +82,7 @@ class SettingsLayerHelper:
             if layer_will_be_removed_handler is not None:
                 project.layerWillBeRemoved.connect(layer_will_be_removed_handler)
             return True
-        except Exception as exc:
+        except (TypeError, RuntimeError) as exc:  # Qt connect: bad slot or deleted project object
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
@@ -104,7 +104,7 @@ class SettingsLayerHelper:
             project.layersRemoved.disconnect(handler)
             if layer_will_be_removed_handler is not None:
                 project.layerWillBeRemoved.disconnect(layer_will_be_removed_handler)
-        except Exception as exc:
+        except (TypeError, RuntimeError) as exc:  # Qt disconnect: not connected or deleted project object
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,

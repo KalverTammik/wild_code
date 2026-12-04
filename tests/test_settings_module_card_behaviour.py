@@ -28,6 +28,7 @@ from Kavitro_dev.constants.button_props import ButtonVariant
 from Kavitro_dev.constants.module_names import ModuleSupports
 from Kavitro_dev.constants.setting_placeholders import SettingDialogPlaceholders
 from Kavitro_dev.languages.language_manager import LanguageManager
+from Kavitro_dev.modules.Settings.cards import SettingsModuleCard as card_module
 from Kavitro_dev.modules.Settings.cards.SettingsModuleCard import SettingsModuleCard
 from Kavitro_dev.modules.projects.projects_entry import ProjectsTempLayerHelper
 from Kavitro_dev.modules.works.works_entry import WorksTempLayerHelper
@@ -269,14 +270,15 @@ class _TempLayerFlow:
         self.run_flow()
         self.sync.assert_called_with("New layer", force=True)
 
-    def test_unexpected_error_is_logged_and_shown(self):
+    def test_unexpected_error_is_logged_and_shown_without_its_raw_text(self):
         self.text.side_effect = RuntimeError("dialog gone")
         self.patch(MapHelpers, "layer_name_from_id", return_value="")
         self.run_flow()
         self.assertEqual(self.log.call_args.kwargs["event"], self.event)
         self.assertEqual(
             self.warning.call_args.args[1],
-            self.key("CREATE_FAILED") + str([("error", "dialog gone"), ("name", self.helper.DEFAULT_LAYER_NAME)]),
+            self.key("CREATE_FAILED") + str([("error", "T:settings_details_in_log"),
+                                             ("name", self.helper.DEFAULT_LAYER_NAME)]),
         )
         self.card._pend_element_name = "layer-id"
         self.patch(MapHelpers, "layer_name_from_id", return_value="Layer name")
@@ -390,6 +392,119 @@ class CardLayoutTest(unittest.TestCase):
         self.assertEqual(card._orig_label_values, {"flag": True, "text": ""})
         self.assertEqual(card._pend_label_values, {"flag": True, "text": ""})
         self.assertIsNotNone(card._labels_widget)
+
+
+# --- a user who has not saved any settings yet ------------------------------------------
+
+
+class UnsavedSettingsReturnTest(_CardTest):
+    """Found 2026-12-04: a user without saved settings, sent to Settings by the "set up first" warning, could
+    not open the status list after leaving Settings once: leaving clears and disables the lists, and with no
+    saved choice and the one-time loader already used, nothing loaded them again.
+    """
+
+    module = "works"
+    card_kwargs = dict(supports_statuses=True)
+
+    def setUp(self):
+        super().setUp()
+        self.patch(ProjectBoardStatusRules, "load_not_started_status_ids", return_value=set())
+        self.widgets = [self.card._status_filter_widget, self.card._not_started_status_filter_widget]
+        for widget in self.widgets:
+            widget.ensure_loaded = Mock()
+
+    def show_card(self):
+        self.card.show()
+        QCoreApplication.processEvents()
+
+    def leave_and_return(self):
+        self.card.on_settings_deactivate()
+        self.card.on_settings_activate()
+
+    def test_the_lists_load_again_when_settings_open_again(self):
+        self.show_card()
+        self.card.on_settings_activate()
+        for widget in self.widgets:
+            widget.ensure_loaded.reset_mock()
+
+        self.leave_and_return()
+
+        for widget in self.widgets:
+            widget.ensure_loaded.assert_called_once_with()
+
+    def test_a_hidden_list_waits_for_the_user_again_after_settings_were_left(self):
+        QCoreApplication.sendEvent(self.widgets[0], QFocusEvent(QEvent.Type.FocusIn))  # the one-time loader is used
+        self.widgets[0].ensure_loaded.reset_mock()
+
+        self.leave_and_return()
+
+        self.widgets[0].ensure_loaded.assert_not_called()
+        self.assertIn(self.widgets[0], self.card._lazy_filter_widgets)
+        QCoreApplication.sendEvent(self.widgets[0], _left_click())
+        self.widgets[0].ensure_loaded.assert_called_once_with()
+
+    def test_a_list_that_is_still_loaded_is_not_loaded_twice(self):
+        self.show_card()
+        for widget in self.widgets:
+            widget.is_loaded = Mock(return_value=True)
+            widget.ensure_loaded.reset_mock()
+
+        self.card.on_settings_activate()
+
+        for widget in self.widgets:
+            widget.ensure_loaded.assert_not_called()
+
+
+class LateActivationKeepsEditsTest(_CardTest):
+    """The user data answer activates the open cards again; a change made before it arrived stays."""
+
+    def test_a_change_made_before_the_late_activation_is_kept(self):
+        self.card.on_settings_activate()
+        self.card._pend_status_preferences = {"5"}
+        self.card._pend_label_values = {"folder": "C:/projektid"}
+
+        self.card.on_settings_activate()
+
+        self.assertEqual(self.card._pend_status_preferences, {"5"})
+        self.assertEqual(self.card._pend_label_values, {"folder": "C:/projektid"})
+        self.assertTrue(self.card.has_pending_changes())
+
+    def test_a_card_without_changes_reads_the_saved_values_again(self):
+        self.card.on_settings_activate()
+        self.logic.get_module_layer_ids.return_value = {"element": "saved-elsewhere"}
+
+        self.card.on_settings_activate()
+
+        self.assertEqual((self.card._orig_element_name, self.card._pend_element_name),
+                         ("saved-elsewhere", "saved-elsewhere"))
+
+
+class UserTextsTest(_CardTest):
+    def test_the_layer_summary_is_translated(self):
+        self.card._pend_element_name = "Kiht"
+
+        self.card._update_stored_values_display()
+
+        text = self.card._status_label.text()
+        self.assertIn("T:settings_main_layer_value", text)
+        self.assertNotIn("Main:", text)
+
+    def test_a_failed_reset_does_not_show_the_raw_error(self):
+        self.patch(ModernMessageDialog, "ask_yes_no", return_value=True)
+        self.patch(SettingsModuleCard.__mro__[0], "_update_stored_values_display", side_effect=RuntimeError("secret detail"))
+
+        self.card._on_reset_settings()
+
+        self.assertNotIn("secret detail", self.card._status_label.text())
+        self.assertEqual(self.card._status_label.text(), "T:settings_reset_failed")
+
+    def test_a_mapper_that_cannot_open_does_not_show_the_raw_error(self):
+        warning = self.patch(ModernMessageDialog, "show_warning")
+        self.patch(card_module.GeospatialLayerMapperDialog, "open_for_module", side_effect=RuntimeError("secret detail"))
+
+        self.card._on_open_geospatial_mapper_clicked()
+
+        self.assertEqual(warning.call_args.args[1], "T:geospatial_layer_mapper_open_failed")
 
 
 # --- preferences ---------------------------------------------------------------------

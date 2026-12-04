@@ -142,6 +142,7 @@ class StatusFilterWidget(FilterLoadingMixin, QWidget):
         self.selector.set_error(f"{error_text}: {user_message(message)[:60]}...")
         self._loaded = False
         self.loadFinished.emit(False)
+        self._offer_retry()
 
     def _initial_selected_ids(self) -> List[str]:
         if self._pending_selected_ids is not None:

@@ -543,6 +543,7 @@ class TypeFilterWidget(PickerFilterMixin, QWidget):
         self._refresh_popup()
         self._loaded = False
         self.loadFinished.emit(False)
+        self._offer_retry()
 
     # ------------------------------------------------------------------
     # Queue/cleanup helpers

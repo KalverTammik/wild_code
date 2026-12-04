@@ -12,7 +12,7 @@ class SettingsUIController:
         try:
             module_name = dialog.moduleManager.getActiveModuleName() or ""
             return bool(DialogHelpers.confirm_settings_navigation(module_name, dialog))
-        except Exception as exc:
+        except Exception as exc:  # dialog close guard: an escaping error would abort the close event
             PythonFailLogger.log_exception(
                 exc,
                 module=Module.SETTINGS.value,
