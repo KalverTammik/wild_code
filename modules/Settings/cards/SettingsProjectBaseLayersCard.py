@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from qgis.PyQt.QtCore import pyqtSignal
 from qgis.PyQt.QtWidgets import (
     QCheckBox,
-    QComboBox,
-    QDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -20,20 +17,27 @@ from qgis.gui import QgsFieldComboBox
 
 from ....constants.button_props import ButtonSize, ButtonVariant
 from ....utils.settings_service import SettingsService
-from ....ui.messages_helper import ModernMessageDialog
-from .GeospatialSetupDialog import GeospatialSetupDialog
 from .SettingsBaseCard import SettingsBaseCard
+from .settings_base_layers_geospatial_mode import SettingsBaseLayersGeospatialModeMixin
+from .settings_base_layers_mapping_rows import SettingsBaseLayersMappingRowsMixin
+from .settings_base_layers_pending import SettingsBaseLayersPendingMixin
 from ..settings_layer_helper import SettingsLayerHelper
 from ....languages.translation_keys import TranslationKeys
 from ....utils.project_base_layers import ProjectBaseLayerKeys, ProjectBaseLayersService
 from ....widgets.layer_tree_picker import LayerTreePicker
 from ....ui.theme_manager import ThemeManager
-from ....Logs.python_fail_logger import PythonFailLogger
-from ....constants.module_names import Module
 from ....constants.settings_keys import SETUP_MODE_GEOSPATIAL, SETUP_MODE_MANUAL
 
 
-class SettingsProjectBaseLayersCard(SettingsBaseCard):
+class SettingsProjectBaseLayersCard(
+    SettingsBaseLayersPendingMixin,
+    SettingsBaseLayersGeospatialModeMixin,
+    SettingsBaseLayersMappingRowsMixin,
+    SettingsBaseCard,
+):
+    """Project base layers card: layer pickers and their UI state; the pending state,
+    the setup mode and the shared sewer mapping rows live in the mixins."""
+
     pendingChanged = pyqtSignal(bool)
     geospatialModeChanged = pyqtSignal(bool)
     LABEL_WIDTH = 220
@@ -258,68 +262,6 @@ class SettingsProjectBaseLayersCard(SettingsBaseCard):
             SettingsLayerHelper.disconnect_project_layer_signals(project=project, handler=self._on_project_layers_changed)
             self._layer_signals_connected = False
 
-    def has_pending_changes(self) -> bool:
-        return (
-            self._pend_setup_mode != self._orig_setup_mode
-            or self._pend_enabled != self._orig_enabled
-            or self._pend_layers != self._orig_layers
-            or self._pend_sewer_mapping_enabled != self._orig_sewer_mapping_enabled
-            or self._pend_sewer_mapping_field != self._orig_sewer_mapping_field
-            or self._pend_sewer_mapping_rows != self._orig_sewer_mapping_rows
-        )
-
-    def apply(self) -> bool:
-        """Save the pending values; True on success.
-
-        A failed write keeps the card pending (the saved values stay as they were), so
-        the settings view can name this card and the next Confirm writes it again.
-        """
-        try:
-            if self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL:
-                self._settings_service.geospatial_setup_mode(value=self._pend_setup_mode)
-            else:
-                self._settings_service.geospatial_setup_mode(clear=True)
-            self._service.save_state(
-                evel_enabled=self._pend_enabled,
-                layers=self._pend_layers,
-                sewer_mapping={
-                    "enabled": self._pend_sewer_mapping_enabled,
-                    "field": self._pend_sewer_mapping_field,
-                    "rows": self._pend_sewer_mapping_rows,
-                },
-            )
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.SETTINGS.value,
-                event="settings_project_base_layers_apply_failed",
-            )
-            self.pendingChanged.emit(self.has_pending_changes())
-            return False
-        self._orig_setup_mode = self._pend_setup_mode
-        self._orig_enabled = self._pend_enabled
-        self._orig_layers = dict(self._pend_layers)
-        self._orig_sewer_mapping_enabled = self._pend_sewer_mapping_enabled
-        self._orig_sewer_mapping_field = self._pend_sewer_mapping_field
-        self._orig_sewer_mapping_rows = [dict(row) for row in self._pend_sewer_mapping_rows]
-        self._restore_state_to_ui()
-        self._update_status()
-        self.geospatialModeChanged.emit(self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL)
-        self.pendingChanged.emit(False)
-        return True
-
-    def revert(self) -> None:
-        self._pend_setup_mode = self._orig_setup_mode
-        self._pend_enabled = self._orig_enabled
-        self._pend_layers = dict(self._orig_layers)
-        self._pend_sewer_mapping_enabled = self._orig_sewer_mapping_enabled
-        self._pend_sewer_mapping_field = self._orig_sewer_mapping_field
-        self._pend_sewer_mapping_rows = [dict(row) for row in self._orig_sewer_mapping_rows]
-        self._restore_state_to_ui()
-        self._update_status()
-        self.geospatialModeChanged.emit(self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL)
-        self.pendingChanged.emit(False)
-
     def _restore_state_to_ui(self) -> None:
         self._enabled_checkbox.blockSignals(True)
         self._enabled_checkbox.setChecked(self._pend_enabled)
@@ -387,49 +329,6 @@ class SettingsProjectBaseLayersCard(SettingsBaseCard):
             combo.setEnabled(mapping_controls_enabled)
             self._update_mapping_row_input_state(row_item, enable_input=mapping_controls_enabled)
 
-    def _update_geospatial_mode_ui(self) -> None:
-        geospatial_active = self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL
-        mode_label = self.lang_manager.translate(
-            TranslationKeys.SETTINGS_GEOSPATIAL_MODE_ACTIVE
-            if geospatial_active
-            else TranslationKeys.SETTINGS_GEOSPATIAL_MODE_MANUAL
-        )
-        self._geospatial_status_label.setText(
-            self.lang_manager.translate(TranslationKeys.SETTINGS_GEOSPATIAL_MODE_VALUE).format(mode=mode_label)
-        )
-        self._geospatial_status_label.setToolTip(
-            self.lang_manager.translate(
-                TranslationKeys.SETTINGS_GEOSPATIAL_STATUS_ACTIVE
-                if geospatial_active
-                else TranslationKeys.SETTINGS_GEOSPATIAL_STATUS_MANUAL
-            )
-        )
-        self._geospatial_button.setText(
-            self.lang_manager.translate(
-                TranslationKeys.SETTINGS_GEOSPATIAL_SWITCH_MANUAL_BUTTON
-                if geospatial_active
-                else TranslationKeys.SETTINGS_GEOSPATIAL_CONNECT_BUTTON
-            )
-        )
-        self._geospatial_button.setProperty(
-            "variant",
-            ButtonVariant.SUCCESS if geospatial_active else ButtonVariant.PRIMARY,
-        )
-        self._geospatial_button.style().unpolish(self._geospatial_button)
-        self._geospatial_button.style().polish(self._geospatial_button)
-        self._geospatial_button.update()
-
-    def _normalize_setup_mode(self, value: str) -> str:
-        normalized = str(value or "").strip().lower()
-        return self.SETUP_MODE_GEOSPATIAL if normalized == self.SETUP_MODE_GEOSPATIAL else self.SETUP_MODE_MANUAL
-
-    def _sync_shared_sewer_field_combo(self) -> None:
-        sewer_layer = self._current_or_resolved_layer(ProjectBaseLayerKeys.SEWERPIPES)
-        self._shared_sewer_field_combo.blockSignals(True)
-        self._shared_sewer_field_combo.setLayer(sewer_layer)
-        self._shared_sewer_field_combo.setField(self._pend_sewer_mapping_field)
-        self._shared_sewer_field_combo.blockSignals(False)
-
     def _current_or_resolved_layer(self, key: str) -> QgsMapLayer | None:
         combo = self._layer_combos.get(key)
         if combo is not None:
@@ -440,151 +339,6 @@ class SettingsProjectBaseLayersCard(SettingsBaseCard):
             key,
             state={"evel_enabled": self._pend_enabled, "layers": self._pend_layers},
         )
-
-    def _mapping_option_items(self) -> list[tuple[str, str]]:
-        return [
-            (kind, self.lang_manager.translate(self.MAPPING_KIND_TO_TRANSLATION[kind]))
-            for kind in ProjectBaseLayerKeys.SEWER_MAPPING_KIND_ORDER
-        ]
-
-    def _default_ids_for_kind(self, kind: str) -> str:
-        return str(ProjectBaseLayerKeys.DEFAULT_IDS_BY_KIND.get(kind) or "")
-
-    def _rebuild_mapping_rows_ui(self) -> None:
-        while self._mapping_rows_layout.count():
-            item = self._mapping_rows_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
-
-        self._mapping_row_items = []
-
-        for row_state in self._pend_sewer_mapping_rows:
-            row_widget = QWidget(self._mapping_rows_host)
-            row = QHBoxLayout(row_widget)
-            row.setContentsMargins(self.SHARED_SECTION_OFFSET, 0, 0, 0)
-            row.setSpacing(8)
-            row.addSpacing(self.INDENT_WIDTH)
-
-            combo = QComboBox(row_widget)
-            combo.setObjectName("ModuleLayerCombo")
-            combo.setMaximumWidth(self.MAPPING_KIND_MAX_WIDTH)
-            for kind, label in self._mapping_option_items():
-                combo.addItem(label, kind)
-
-            row_kind = str(row_state.get("kind") or "").strip()
-            combo_index = max(0, combo.findData(row_kind))
-            combo.setCurrentIndex(combo_index)
-            ThemeManager.apply_combo_popup_style(combo)
-            row.addWidget(combo)
-
-            ids_input = QLineEdit(row_widget)
-            ids_input.setMaximumWidth(self.MAPPING_IDS_MAX_WIDTH)
-            ids_input.setPlaceholderText(self.lang_manager.translate(TranslationKeys.SETTINGS_SHARED_SEWER_IDS_HINT))
-            ids_input.setText(str(row_state.get("ids") or ""))
-            row.addWidget(ids_input)
-            remove_button = QPushButton("×", row_widget)
-            remove_button.setObjectName("MappingRowRemoveButton")
-            remove_button.setFixedWidth(28)
-            remove_button.setToolTip(self.lang_manager.translate(TranslationKeys.SETTINGS_SHARED_SEWER_REMOVE_ROW))
-            row.addWidget(remove_button)
-            row.addStretch(1)
-
-            row_item = {
-                "widget": row_widget,
-                "combo": combo,
-                "ids_input": ids_input,
-                "kind": combo.currentData(),
-            }
-            remove_button.clicked.connect(lambda _checked=False, item=row_item: self._on_remove_mapping_row(item))
-            combo.currentIndexChanged.connect(
-                lambda _idx, item=row_item: self._on_mapping_row_kind_changed(item)
-            )
-            ids_input.textChanged.connect(lambda _text, item=row_item: self._on_mapping_rows_changed(item))
-
-            self._mapping_row_items.append(row_item)
-            self._mapping_rows_layout.addWidget(row_widget)
-            self._update_mapping_row_input_state(row_item)
-
-        self._mapping_rows_host.setVisible(self._pend_sewer_mapping_enabled and bool(self._mapping_row_items))
-
-    def _update_mapping_row_input_state(self, row_item: dict[str, object], *, enable_input: Optional[bool] = None) -> None:
-        kind = str(row_item["combo"].currentData() or "").strip()
-        ids_input = row_item["ids_input"]
-        input_enabled = bool(enable_input) if enable_input is not None else True
-
-        if kind == ProjectBaseLayerKeys.SEWER_KIND_OTHER:
-            ids_input.blockSignals(True)
-            ids_input.setText("")
-            ids_input.setPlaceholderText(self.lang_manager.translate(TranslationKeys.SETTINGS_SHARED_SEWER_OTHER_VALUES))
-            ids_input.blockSignals(False)
-            ids_input.setEnabled(False)
-            return
-
-        ids_input.setPlaceholderText(self.lang_manager.translate(TranslationKeys.SETTINGS_SHARED_SEWER_IDS_HINT))
-        ids_input.setEnabled(input_enabled)
-
-    def _sync_mapping_rows_from_ui(self) -> None:
-        rows: list[dict[str, str]] = []
-        for row_item in self._mapping_row_items:
-            kind = str(row_item["combo"].currentData() or "").strip()
-            if not kind:
-                continue
-            ids_text = ""
-            if kind != ProjectBaseLayerKeys.SEWER_KIND_OTHER:
-                ids_text = str(row_item["ids_input"].text() or "").strip()
-            rows.append({"kind": kind, "ids": ids_text})
-        self._pend_sewer_mapping_rows = ProjectBaseLayersService.normalize_mapping_rows(rows)
-
-    def _on_mapping_row_kind_changed(self, row_item: dict[str, object]) -> None:
-        old_kind = str(row_item.get("kind") or "").strip()
-        new_kind = str(row_item["combo"].currentData() or "").strip()
-        ids_input = row_item["ids_input"]
-
-        previous_default = self._default_ids_for_kind(old_kind)
-        if new_kind != ProjectBaseLayerKeys.SEWER_KIND_OTHER:
-            current_text = str(ids_input.text() or "").strip()
-            if not current_text or current_text == previous_default:
-                ids_input.blockSignals(True)
-                ids_input.setText(self._default_ids_for_kind(new_kind))
-                ids_input.blockSignals(False)
-
-        row_item["kind"] = new_kind
-        self._update_mapping_row_input_state(row_item)
-        self._sync_mapping_rows_from_ui()
-        self._update_status()
-        self.pendingChanged.emit(self.has_pending_changes())
-
-    def _on_mapping_rows_changed(self, _row_item: dict[str, object]) -> None:
-        self._sync_mapping_rows_from_ui()
-        self._update_status()
-        self.pendingChanged.emit(self.has_pending_changes())
-
-    def _on_add_mapping_row(self) -> None:
-        used_kinds = {str(row.get("kind") or "").strip() for row in self._pend_sewer_mapping_rows}
-        next_kind = next(
-            (kind for kind in ProjectBaseLayerKeys.SEWER_MAPPING_KIND_ORDER if kind not in used_kinds),
-            ProjectBaseLayerKeys.SEWER_KIND_SEWER,
-        )
-        self._pend_sewer_mapping_rows.append(
-            {"kind": next_kind, "ids": self._default_ids_for_kind(next_kind)}
-        )
-        self._rebuild_mapping_rows_ui()
-        self._update_controls_enabled()
-        self._update_status()
-        self.pendingChanged.emit(self.has_pending_changes())
-
-    def _on_remove_mapping_row(self, row_item: dict[str, object]) -> None:
-        if row_item not in self._mapping_row_items:
-            return
-        self._sync_mapping_rows_from_ui()
-        index = self._mapping_row_items.index(row_item)
-        if index < len(self._pend_sewer_mapping_rows):
-            del self._pend_sewer_mapping_rows[index]
-        self._rebuild_mapping_rows_ui()
-        self._update_controls_enabled()
-        self._update_status()
-        self.pendingChanged.emit(self.has_pending_changes())
 
     def _on_enabled_changed(self, _state: int) -> None:
         self._pend_enabled = bool(self._enabled_checkbox.isChecked())
@@ -601,20 +355,6 @@ class SettingsProjectBaseLayersCard(SettingsBaseCard):
         self._update_status()
         self.pendingChanged.emit(self.has_pending_changes())
 
-    def _on_shared_sewer_mapping_changed(self, _state: int) -> None:
-        self._pend_sewer_mapping_enabled = bool(self._shared_sewer_checkbox.isChecked())
-        self._sync_shared_sewer_field_combo()
-        if self._pend_sewer_mapping_enabled and not self._pend_sewer_mapping_rows:
-            self._rebuild_mapping_rows_ui()
-        self._update_controls_enabled()
-        self._update_status()
-        self.pendingChanged.emit(self.has_pending_changes())
-
-    def _on_shared_sewer_field_changed(self, field_name: str) -> None:
-        self._pend_sewer_mapping_field = str(field_name or "").strip()
-        self._update_status()
-        self.pendingChanged.emit(self.has_pending_changes())
-
     def _on_layer_changed(self, key: str, layer: QgsMapLayer | None) -> None:
         self._pend_layers[key] = layer.id() if layer else ""
         if key == ProjectBaseLayerKeys.SEWERPIPES:
@@ -626,149 +366,3 @@ class SettingsProjectBaseLayersCard(SettingsBaseCard):
     def _on_project_layers_changed(self, *args) -> None:
         self._restore_state_to_ui()
         self._update_status()
-
-    def _on_geospatial_button_clicked(self) -> None:
-        try:
-            if self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL:
-                self._ask_switch_to_manual_setup()
-            else:
-                self._ask_geospatial_setup()
-        except Exception as exc:  # button callback: nothing may escape
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.SETTINGS.value,
-                event="settings_geospatial_button_failed",
-            )
-
-    def _ask_switch_to_manual_setup(self) -> None:
-        """Only the setup mode changes (pending until Confirm); layers and mapper data stay."""
-        switch_to_manual = ModernMessageDialog.ask_yes_no(
-            self.lang_manager.translate(TranslationKeys.SETTINGS_GEOSPATIAL_SWITCH_MANUAL_TITLE),
-            self.lang_manager.translate(TranslationKeys.SETTINGS_GEOSPATIAL_SWITCH_MANUAL_BODY),
-            yes_label=self.lang_manager.translate(TranslationKeys.SETTINGS_GEOSPATIAL_SWITCH_MANUAL_BUTTON),
-            no_label=self.lang_manager.translate(TranslationKeys.CANCEL_BUTTON),
-            default=self.lang_manager.translate(TranslationKeys.CANCEL_BUTTON),
-        )
-        if not switch_to_manual:
-            return
-        self._pend_setup_mode = self.SETUP_MODE_MANUAL
-        self._update_geospatial_mode_ui()
-        self._update_controls_enabled()
-        self._update_status()
-        self.geospatialModeChanged.emit(False)
-        self.pendingChanged.emit(self.has_pending_changes())
-
-    def _ask_geospatial_setup(self) -> None:
-        dialog = GeospatialSetupDialog(lang_manager=self.lang_manager, parent=self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        self._pend_setup_mode = self.SETUP_MODE_GEOSPATIAL
-        self._update_geospatial_mode_ui()
-        self._update_controls_enabled()
-        self._update_status()
-        self.geospatialModeChanged.emit(True)
-        self.pendingChanged.emit(self.has_pending_changes())
-
-    def _on_reset_settings(self) -> None:
-        """Empty the base layer settings as a pending change: Confirm saves it, Discard restores them."""
-        if not ModernMessageDialog.ask_yes_no(
-            self.lang_manager.translate(TranslationKeys.RESET),
-            self.lang_manager.translate(TranslationKeys.SETTINGS_RESET_CONFIRM),
-            yes_label=self.lang_manager.translate(TranslationKeys.RESET),
-            no_label=self.lang_manager.translate(TranslationKeys.CANCEL_BUTTON),
-            default=self.lang_manager.translate(TranslationKeys.CANCEL_BUTTON),
-        ):
-            return
-        self._pend_setup_mode = self.SETUP_MODE_MANUAL
-        self._pend_enabled = False
-        self._pend_layers = {key: "" for key in ProjectBaseLayerKeys.ORDER}
-        self._pend_sewer_mapping_enabled = False
-        self._pend_sewer_mapping_field = ""
-        self._pend_sewer_mapping_rows = []
-        self._restore_state_to_ui()
-        self.set_status_text(self.lang_manager.translate(TranslationKeys.SETTINGS_RESET_PENDING), True)
-        self.pendingChanged.emit(self.has_pending_changes())
-
-    def _update_status(self) -> None:
-        if self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL:
-            self.set_status_text(
-                self.lang_manager.translate(TranslationKeys.SETTINGS_GEOSPATIAL_STATUS_ACTIVE),
-                True,
-            )
-            return
-
-        state = {
-            "evel_enabled": self._pend_enabled,
-            "layers": self._pend_layers,
-            "sewer_mapping": {
-                "enabled": self._pend_sewer_mapping_enabled,
-                "field": self._pend_sewer_mapping_field,
-                "rows": self._pend_sewer_mapping_rows,
-            },
-        }
-
-        parts = []
-        include_legacy = True if self._pend_enabled else False
-
-        water_layer = ProjectBaseLayersService.resolve_layer(
-            ProjectBaseLayerKeys.WATERPIPES,
-            state=state,
-            include_legacy=include_legacy,
-        )
-        if water_layer is not None:
-            parts.append(f"{self.lang_manager.translate(self.LAYER_KEY_TO_TRANSLATION[ProjectBaseLayerKeys.WATERPIPES])}: {water_layer.name()}")
-
-        if self._pend_sewer_mapping_enabled:
-            sewer_cfg = ProjectBaseLayersService.resolve_layer_config(
-                ProjectBaseLayerKeys.SEWERPIPES,
-                state=state,
-                include_legacy=include_legacy,
-            )
-            sewer_layer = sewer_cfg.get("layer")
-            if sewer_layer is not None:
-                mapping_parts = []
-                if self._pend_sewer_mapping_field:
-                    mapping_parts.append(f"field={self._pend_sewer_mapping_field}")
-                for row in self._pend_sewer_mapping_rows[:4]:
-                    kind = str(row.get("kind") or "").strip()
-                    label_key = self.MAPPING_KIND_TO_TRANSLATION.get(kind)
-                    if not label_key:
-                        continue
-                    label = self.lang_manager.translate(label_key)
-                    ids_text = str(row.get("ids") or "").strip()
-                    if ids_text:
-                        mapping_parts.append(f"{label}={ids_text}")
-                    else:
-                        mapping_parts.append(label)
-                suffix = f" ({'; '.join(mapping_parts)})" if mapping_parts else ""
-                parts.append(f"{self.lang_manager.translate(self.LAYER_KEY_TO_TRANSLATION[ProjectBaseLayerKeys.SEWERPIPES])}: {sewer_layer.name()}{suffix}")
-        else:
-            for key in ProjectBaseLayerKeys.SEWER_TYPE_ORDER:
-                layer = ProjectBaseLayersService.resolve_layer(
-                    key,
-                    state=state,
-                    include_legacy=include_legacy,
-                )
-                if layer is None:
-                    continue
-                label = self.lang_manager.translate(self.LAYER_KEY_TO_TRANSLATION[key])
-                parts.append(f"{label}: {layer.name()}")
-
-        for key in ProjectBaseLayerKeys.ORDER:
-            if key in (ProjectBaseLayerKeys.WATERPIPES, *ProjectBaseLayerKeys.SEWER_TYPE_ORDER):
-                continue
-            layer = ProjectBaseLayersService.resolve_layer(
-                key,
-                state=state,
-                include_legacy=include_legacy,
-            )
-            if layer is None:
-                continue
-            label = self.lang_manager.translate(self.LAYER_KEY_TO_TRANSLATION[key])
-            parts.append(f"{label}: {layer.name()}")
-
-        if parts:
-            self.set_status_text(" · ".join(parts), True)
-            return
-
-        self.set_status_text(self.lang_manager.translate(TranslationKeys.SETTINGS_PROJECT_BASE_LAYERS_EMPTY), True)
