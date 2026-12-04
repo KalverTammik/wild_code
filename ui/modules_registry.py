@@ -80,6 +80,25 @@ class ModulesRegistry:
         # An as-built is a task too, but its status belongs on the as-built layer, not the Works layer.
         StatusChangeController.register_status_change_hook((Module.ASBUILT.value,), "asbuilt_layer_sync", sync_asbuilt_layer)
 
+        from ..modules.works.works_entry import works_geometry_spec
+        from ..python.api_actions import APIModuleActions
+        from ..utils.layers.geometry_edit_session import GeometryKind, GeometrySpec, GeometrySpecs
+
+        # In Geospatial mode these records change their location on a temporary layer, written to Kavitro only.
+        GeometrySpecs.register(Module.WORKS.value, works_geometry_spec())
+        GeometrySpecs.register(Module.PROJECT.value, GeometrySpec(
+            kind=GeometryKind.POLYGON, save=APIModuleActions.update_project_geometry))
+        GeometrySpecs.register(Module.EASEMENT.value, GeometrySpec(
+            kind=GeometryKind.POLYGON, save=APIModuleActions.update_easement_geometry))
+        # Contracts are tied to properties: an area for now (the boundary survey comes later).
+        GeometrySpecs.register(Module.CONTRACT.value, GeometrySpec(
+            kind=GeometryKind.POLYGON, save=APIModuleActions.update_contract_geometry))
+        GeometrySpecs.register(Module.COORDINATION.value, GeometrySpec(
+            kind=GeometryKind.POLYGON, save=APIModuleActions.update_coordination_geometry))
+        # An as-built may be a line or an area; a record that has one keeps its kind.
+        GeometrySpecs.register(Module.ASBUILT.value, GeometrySpec(
+            kind=GeometryKind.LINE, save=APIModuleActions.update_task_geometry))
+
         def sync_project_layer(item_id: str, project_payload) -> None:
             ProjectsLayerService.sync_status_from_project(item_id, project_payload)
 

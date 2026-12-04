@@ -20,6 +20,8 @@ from ...constants.button_props import ButtonVariant
 from ...ui.messages_helper import ModernMessageDialog
 from ...languages.translation_keys import TranslationKeys
 from ...utils.MapTools.module_item_focus_service import ModuleItemFocusService
+from ...utils.layers.geometry_edit_session import GeometrySpecs, edits_through_kavitro
+from ...ui.map_tools.geometry_edit_controller import GeometryEditController
 from ...utils.MapTools.MapSelectionOrchestrator import MapSelectionOrchestrator
 from ...constants.cadastral_fields import Katastriyksus
 from ...constants.layer_constants import GEOSPATIAL_PROJECT_LAYER_NAME
@@ -240,26 +242,54 @@ class MoreActionsButton(CardActionButton):
         menu.setObjectName("CardActionsMenu")
         menu.setProperty("popupKind", "card-actions")
 
+        # Built once per card: the module actions own running map tools, so they are kept across menu rebuilds.
         actions_class = ModuleManager().getModuleCardActions(module)
         self._module_actions = actions_class(self) if actions_class is not None else None
-        for label_key, run in self._module_actions.menu_actions() if self._module_actions is not None else ():
-            action = QAction(lang_manager.translate(label_key), self)
+        # Filled now (callers read the actions without opening the menu) and again on every open,
+        # so a card already on screen follows a setup mode saved after it was built.
+        self._fill_menu(menu)
+        menu.aboutToShow.connect(self._refresh_menu)
+        ThemeManager.apply_module_style(menu, [QssPaths.POPUP])
+        self.setMenu(menu)
+
+    def _menu_entries(self) -> list:
+        """(label, run) pairs in menu order for the current setup mode."""
+        lang = self.lang_manager
+        entries = [
+            (lang.translate(label_key), run)
+            for label_key, run in (self._module_actions.menu_actions() if self._module_actions is not None else ())
+        ]
+        if GeometrySpecs.get(self.module) is not None and edits_through_kavitro():
+            entries.append((lang.translate(TranslationKeys.GEOMETRY_EDIT_ACTION), lambda: self.start_geometry_edit()))
+        entries.append((lang.translate(TranslationKeys.CONNECT_PROPERTIES), lambda: self.start_property_linking()))
+        entries.append((lang.translate(TranslationKeys.REMOVE_PROPERTIES), lambda: self.start_property_unlinking()))
+        return entries
+
+    def _fill_menu(self, menu: QMenu) -> None:
+        # Entries are read before clearing, so a failed read leaves the previous menu in place.
+        entries = self._menu_entries()
+        menu.clear()  # deletes the previous actions: they are owned by the menu
+        for label, run in entries:
+            action = QAction(label, menu)
             action.triggered.connect(lambda _checked=False, run_action=run: run_action())
             menu.addAction(action)
 
-        action2 = QAction(
-            lang_manager.translate(TranslationKeys.CONNECT_PROPERTIES),
-            self,
-        )
-        action2.triggered.connect(
-            lambda _: self.start_property_linking()
-        )
-        menu.addAction(action2)
-        remove_action = QAction(lang_manager.translate(TranslationKeys.REMOVE_PROPERTIES), self)
-        remove_action.triggered.connect(lambda _: self.start_property_unlinking())
-        menu.addAction(remove_action)
-        ThemeManager.apply_module_style(menu, [QssPaths.POPUP])
-        self.setMenu(menu)
+    def _refresh_menu(self) -> None:
+        """QMenu.aboutToShow slot: rebuild the actions for the current setup mode."""
+        try:
+            self._fill_menu(self.menu())
+        except Exception as exc:  # Qt slot: the menu keeps its previous actions
+            PythonFailLogger.log_exception(
+                exc,
+                module=self.module or "general",
+                event="module_action_menu_refresh_failed",
+            )
+
+    def start_geometry_edit(self) -> None:
+        item = self.item_data
+        title = (DataDisplayExtractors.extract_item_number(item) or DataDisplayExtractors.extract_item_name(item)
+                 or DataDisplayExtractors.extract_item_id(item) or "")
+        GeometryEditController.start(self.module, item, title=title, parent_window=self._parent_window)
 
     def update_files_path(self, files_path: str) -> None:
         resolved_path = str(files_path or "").strip()

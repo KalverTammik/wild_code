@@ -18,6 +18,8 @@ Nuppude eeldused, täpne salvestusjärjekord, katkestamine ja veateed on alamfai
 | **Muuda asukohta** | Sama menüü | Lubab valida tööle uue kaardipunkti ja uuendab geomeetriat. |
 | **Seosta kinnistuid** | Sama menüü | Valib ja lisab tööle kinnistuseoseid; olemasolevaid seoseid see toiming ei eemalda. |
 
+**Geospatiali režiimis** kirjutavad ülal toodud kaardi- ja joonistustoimingud kihile, seega neid menüüs ei ole. Nende asemel on **Muuda asukohta**: kirje praegune asukoht avaneb ajutisel kihil grupis „Mailabl settings“ → „Ajutised kihid“, kasutaja muudab seda QGIS-i tööriistadega ja **Salvesta Kavitrosse** saadab selle ainult Kavitrosse (Geospatial toob selle oma kihile). Ilma Geospatialita töötavad kihile kirjutavad toimingud nagu varem.
+
 ## Uue töö vorm
 
 | Nupp | Asukoht | Lühikirjeldus |

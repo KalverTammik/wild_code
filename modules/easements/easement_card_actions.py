@@ -8,6 +8,7 @@ from qgis.PyQt.QtCore import Qt
 from ...languages.translation_keys import TranslationKeys
 from ...python.responses import DataDisplayExtractors
 from ...constants.module_names import Module
+from ...utils.layers.geometry_edit_session import edits_through_kavitro
 from .easement_attach_existing_controller import EasementAttachExistingController
 from .easement_preview_dialog import EasementPreviewDialog
 
@@ -21,8 +22,11 @@ class EasementCardActions:
         self._preview_dialog: Optional[EasementPreviewDialog] = None
 
     def menu_actions(self) -> list:
-        return [
-            (TranslationKeys.TASK_FILES_ACTION, self.open_files),
+        actions = [(TranslationKeys.TASK_FILES_ACTION, self.open_files)]
+        # These write the easements layer; in Geospatial mode the shared "Change location" writes Kavitro instead.
+        if edits_through_kavitro():
+            return actions
+        return actions + [
             (TranslationKeys.EASEMENT_DRAW_NEW_ACTION, self.draw_new_on_map),
             (TranslationKeys.EASEMENT_ATTACH_EXISTING_ACTION, self.attach_existing_on_map),
             (TranslationKeys.EASEMENT_EDIT_GEOMETRY_ACTION, self.edit_geometry_on_map),

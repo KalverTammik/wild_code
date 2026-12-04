@@ -14,7 +14,7 @@ See fail koondab projektikaardi ja projektiala töövoogude nupud. Nuppude eeldu
 
 ## Projekti „Rohkem toiminguid“ menüü
 
-Geospatiali režiimis on menüüs ainult **Genereeri projekti kaust**: projektide kiht ja selle ala tulevad Geospatialilt, mistõttu **Ava projekti ala eelvaade** ja **Joonista uus seotud ala kaardile** puuduvad.
+Geospatiali režiimis on menüüs **Genereeri projekti kaust** ja **Muuda asukohta**: projektide kiht tuleb Geospatialilt, mistõttu kihile kirjutavad **Ava projekti ala eelvaade** ja **Joonista uus seotud ala kaardile** puuduvad. **Muuda asukohta** avab projekti ala ajutisel kihil ja **Salvesta Kavitrosse** saadab muudetud ala ainult Kavitrosse. Ilma Geospatialita töötavad kihile kirjutavad toimingud nagu varem.
 
 | Toiming | Asukoht | Lühikirjeldus |
 |---|---|---|

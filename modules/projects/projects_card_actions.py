@@ -13,7 +13,7 @@ from ...ui.messages_helper import ModernMessageDialog
 from ...ui.module_switch_helper import ModuleSwitchHelper
 from ...constants.module_names import Module
 from ...constants.setting_placeholders import SettingDialogPlaceholders
-from ...constants.settings_keys import SETUP_MODE_GEOSPATIAL
+from ...utils.layers.geometry_edit_session import edits_through_kavitro
 from ...ui.settings_setup_guard import SettingsSetupGuard
 from .project_preview_dialog import ProjectPreviewDialog
 from .projects_feature_map_controller import ProjectsFeatureMapController
@@ -29,8 +29,8 @@ class ProjectCardActions:
 
     def menu_actions(self) -> list:
         actions = [(ToolbarTranslationKeys.GENERATE_PROJECT_FOLDER, self.generate_folder)]
-        # Geospatial owns the projects layer and its area; the plugin writes neither (ext_* fields stay for add-on software).
-        if SettingsService().geospatial_setup_mode() != SETUP_MODE_GEOSPATIAL:
+        # These write the projects layer; in Geospatial mode the shared "Change location" writes Kavitro instead.
+        if not edits_through_kavitro():
             actions += [
                 (TranslationKeys.PROJECT_PREVIEW_ACTION, self.open_preview),
                 (TranslationKeys.PROJECT_DRAW_NEW_ACTION, self.draw_new_area_on_map),

@@ -680,6 +680,10 @@ class UpdateGeometryTest(ActionTestCase):
          "project_update_geometry_failed", "project_update_geometry_empty_response"),
         ("update_easement_geometry", "easement", "updateEasementGeometry.graphql", "updateEasement",
          "easement_update_geometry_failed", "easement_update_geometry_empty_response"),
+        ("update_contract_geometry", "contract", "updateContractGeometry.graphql", "updateContract",
+         "contract_update_geometry_failed", "contract_update_geometry_empty_response"),
+        ("update_coordination_geometry", "coordination", "updateCoordinationGeometry.graphql", "updateCoordination",
+         "coordination_update_geometry_failed", "coordination_update_geometry_empty_response"),
     )
 
     def each_case(self, check) -> None:

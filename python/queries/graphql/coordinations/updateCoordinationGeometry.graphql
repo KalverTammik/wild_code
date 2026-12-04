@@ -1,0 +1,7 @@
+mutation UpdateCoordinationGeometry($input: UpdateCoordinationInput!) {
+  updateCoordination(input: $input) {
+    __typename
+    id
+    geometry
+  }
+}

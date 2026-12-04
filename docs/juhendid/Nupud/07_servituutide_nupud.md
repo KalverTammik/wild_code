@@ -23,6 +23,8 @@ Servituutide töövood on juhendis „Servituutide mooduli kaarditoimingud“ ([
 | **Ava servituudi eelvaade** | Sama menüü | Avab puhvrite, tehnovõrkude, kinnistuandmete ja PDF-skeemi töövoo. |
 | **Seosta kinnistuid** | Sama menüü | Lisab kaardilt valitud kinnistud servituudi olemasolevatele seostele. |
 
+**Geospatiali režiimis** kirjutavad ülal toodud kaardi- ja joonistustoimingud kihile, seega neid menüüs ei ole. Nende asemel on **Muuda asukohta**: kirje praegune asukoht avaneb ajutisel kihil grupis „Mailabl settings“ → „Ajutised kihid“, kasutaja muudab seda QGIS-i tööriistadega ja **Salvesta Kavitrosse** saadab selle ainult Kavitrosse (Geospatial toob selle oma kihile). Ilma Geospatialita töötavad kihile kirjutavad toimingud nagu varem.
+
 ## Servituudi eelvaate dialoog
 
 | Nupp | Asukoht | Lühikirjeldus |

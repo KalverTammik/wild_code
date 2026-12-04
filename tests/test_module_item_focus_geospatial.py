@@ -17,6 +17,7 @@ from Kavitro_dev.constants.layer_constants import GEOSPATIAL_PROJECT_LAYER_NAME
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import TranslationKeys
 from Kavitro_dev.modules.projects import projects_card_actions as card_actions_module
+from Kavitro_dev.utils.layers import geometry_edit_session as location_module
 from Kavitro_dev.utils.layers import module_layer_service_base as base_module
 from Kavitro_dev.modules.projects.projects_layer_service import ProjectsLayerService
 from Kavitro_dev.utils.settings_service import SettingsService
@@ -239,7 +240,7 @@ class MissingGeospatialLayerTest(unittest.TestCase):
 
 class ProjectMenuTest(unittest.TestCase):
     def keys(self, mode: str) -> list:
-        with patch.object(card_actions_module, "SettingsService", return_value=_Store(mode)):
+        with patch.object(location_module, "SettingsService", return_value=_Store(mode)):
             return [key for key, _run in card_actions_module.ProjectCardActions(Mock()).menu_actions()]
 
     def test_geospatial_mode_leaves_the_area_to_geospatial(self) -> None:

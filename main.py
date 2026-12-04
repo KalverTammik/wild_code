@@ -18,6 +18,7 @@ from .Logs.crash_logger import CrashLogger
 from .utils.MapTools.MapHelpers import MapHelpers
 from .constants.layer_constants import IMPORT_PROPERTY_TAG
 from .ui.window_state.DialogCoordinator import get_dialog_coordinator
+from .ui.map_tools.geometry_edit_controller import GeometryEditController
 from .constants.file_paths import ConfigPaths
 from .python.api_request_task import set_wait_window_style
 from .python.workers import stop_all_workers
@@ -58,6 +59,7 @@ class WildCodePlugin:
             self._drop_pending_login_listener()
             # Background work must not answer into widgets that are about to be deleted.
             stop_all_workers()
+            GeometryEditController.close_all()  # their temporary layers must not outlive the plugin
             cleanup_external_temp_files()  # never raises; files still open elsewhere are kept
         finally:
             try:

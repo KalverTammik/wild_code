@@ -9,6 +9,7 @@ from ...languages.translation_keys import TranslationKeys
 from ...python.api_actions import APIModuleActions
 from ...python.responses import DataDisplayExtractors
 from ...ui.messages_helper import ModernMessageDialog
+from ...utils.layers.geometry_edit_session import edits_through_kavitro
 from .asbuilt_feature_map_controller import AsBuiltFeatureMapController
 from .asbuilt_notes_dialog import AsBuiltNotesEditorDialog
 from .asbuilt_notes_service import AsBuiltNotesService
@@ -22,10 +23,11 @@ class AsBuiltCardActions:
         self._map_controller: Optional[AsBuiltFeatureMapController] = None
 
     def menu_actions(self) -> list:
-        return [
-            (TranslationKeys.ASBUILT_UPDATE_NOTES_ACTION, self.edit_notes),
-            (TranslationKeys.ASBUILT_DRAW_NEW_ACTION, self.draw_new_on_map),
-        ]
+        actions = [(TranslationKeys.ASBUILT_UPDATE_NOTES_ACTION, self.edit_notes)]
+        # Drawing writes the as-built layer; in Geospatial mode the shared "Change location" writes Kavitro instead.
+        if not edits_through_kavitro():
+            actions.append((TranslationKeys.ASBUILT_DRAW_NEW_ACTION, self.draw_new_on_map))
+        return actions
 
     def edit_notes(self) -> None:
         lm = self._host.lang_manager

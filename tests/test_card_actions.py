@@ -30,6 +30,8 @@ from Kavitro_dev.python.responses import DataDisplayExtractors
 from Kavitro_dev.ui.modules_registry import ModulesRegistry
 from Kavitro_dev.ui.messages_helper import ModernMessageDialog
 from Kavitro_dev.constants.module_names import Module
+from Kavitro_dev.utils.layers import geometry_edit_session as location_module
+from Kavitro_dev.widgets.DataDisplayWidgets import module_action_buttons as buttons_module
 from Kavitro_dev.widgets.DataDisplayWidgets.module_action_buttons import MoreActionsButton
 
 # Where each module's card actions look up the names these tests replace.
@@ -73,6 +75,11 @@ class CardCase(unittest.TestCase):
             patcher = patch.object(ModernMessageDialog, name)
             patcher.start()
             self.addCleanup(patcher.stop)
+
+        # The menus depend on the setup mode; the developer's own QGIS setting must not decide a test.
+        self.mode = patch.object(location_module, "SettingsService").start()
+        self.mode.return_value.geospatial_setup_mode.return_value = "manual"
+        self.addCleanup(patch.stopall)
 
         # The menus are built from what the plugin dialog registers.
         manager = ModuleManager()
@@ -121,6 +128,38 @@ class CardMenuTest(CardCase):
             with self.subTest(module=module):
                 self.assertEqual(len(self.button(module=module).menu().actions()), 4)
 
+    def test_in_geospatial_mode_location_is_changed_in_kavitro_and_no_menu_writes_a_layer(self) -> None:
+        self.mode.return_value.geospatial_setup_mode.return_value = "geospatial"
+        change = TranslationKeys.GEOMETRY_EDIT_ACTION
+        expected = {
+            "project": [ToolbarTranslationKeys.GENERATE_PROJECT_FOLDER, change],
+            "asbuilt": [TranslationKeys.ASBUILT_UPDATE_NOTES_ACTION, change],
+            "easement": [TranslationKeys.TASK_FILES_ACTION, change],
+            "works": [change],
+            "contract": [change],
+            "coordination": [change],
+        }
+        for module, keys in expected.items():
+            with self.subTest(module=module):
+                labels = [action.text() for action in self.button(module=module).menu().actions()]
+                self.assertEqual(labels, [self.lang.translate(key) for key in
+                                          [*keys, TranslationKeys.CONNECT_PROPERTIES, TranslationKeys.REMOVE_PROPERTIES]])
+
+    def test_without_geospatial_the_modules_keep_their_own_layer_tools_and_no_change_location(self) -> None:
+        for module in MENUS:
+            with self.subTest(module=module):
+                labels = [action.text() for action in self.button(module=module).menu().actions()]
+                self.assertNotIn(self.lang.translate(TranslationKeys.GEOMETRY_EDIT_ACTION), labels)
+
+    def test_change_location_opens_the_shared_location_editing_for_the_record(self) -> None:
+        self.mode.return_value.geospatial_setup_mode.return_value = "geospatial"
+        with patch.object(buttons_module.GeometryEditController, "start") as start:
+            self.trigger(self.button(module="works"), TranslationKeys.GEOMETRY_EDIT_ACTION)
+
+        self.assertEqual(start.call_args.args[0], "works")
+        self.assertEqual(start.call_args.args[1]["id"], ITEM["id"])
+        self.assertEqual(start.call_args.kwargs["title"], ITEM["number"])
+
     def test_linking_action_starts_property_linking_for_any_module(self) -> None:
         for module in MENUS:
             with self.subTest(module=module), patch.object(MoreActionsButton, "_link_properties_from_map") as link:
@@ -128,6 +167,77 @@ class CardMenuTest(CardCase):
                 self.trigger(button, TranslationKeys.CONNECT_PROPERTIES)
                 link.assert_called_once()
                 self.assertEqual(link.call_args.args[0], module)
+
+
+class CardMenuFollowsModeTest(CardCase):
+    """A card already on screen shows the menu of the setup mode saved after it was built."""
+
+    MODULE = "works"
+    COMMON = [TranslationKeys.CONNECT_PROPERTIES, TranslationKeys.REMOVE_PROPERTIES]
+
+    def labels(self, button: MoreActionsButton) -> list:
+        return [action.text() for action in button.menu().actions()]
+
+    def expected(self, keys: list) -> list:
+        return [self.lang.translate(key) for key in [*keys, *self.COMMON]]
+
+    def open_menu(self, button: MoreActionsButton) -> None:
+        button.menu().aboutToShow.emit()
+
+    def set_mode(self, mode: str) -> None:
+        self.mode.return_value.geospatial_setup_mode.return_value = mode
+
+    def test_opening_the_menu_follows_a_mode_change_both_ways_and_keeps_the_module_actions(self) -> None:
+        button = self.button()
+        module_actions = button._module_actions
+        self.assertEqual(self.labels(button), self.expected(MENUS["works"]))
+
+        self.set_mode("geospatial")
+        self.open_menu(button)
+        self.assertEqual(self.labels(button), self.expected([TranslationKeys.GEOMETRY_EDIT_ACTION]))
+
+        self.set_mode("manual")
+        self.open_menu(button)
+        self.assertEqual(self.labels(button), self.expected(MENUS["works"]))
+        # The module actions own running map tools: one object for the card's whole life.
+        self.assertIs(button._module_actions, module_actions)
+
+    def test_every_module_keeps_its_order_after_a_rebuild(self) -> None:
+        for module, keys in MENUS.items():
+            with self.subTest(module=module):
+                button = self.button(module=module)
+                self.open_menu(button)
+                self.open_menu(button)
+                self.assertEqual(self.labels(button), self.expected(keys))
+
+    def test_rebuilt_actions_start_their_flows(self) -> None:
+        button = self.button()
+        self.set_mode("geospatial")
+        self.open_menu(button)
+        with patch.object(buttons_module.GeometryEditController, "start") as start:
+            self.trigger(button, TranslationKeys.GEOMETRY_EDIT_ACTION)
+        self.assertEqual(start.call_args.args[0], "works")
+
+        controller_class = self.replace("WorksRepositionController")
+        self.set_mode("manual")
+        self.open_menu(button)
+        self.trigger(button, TranslationKeys.WORKS_REPOSITION_ACTION)
+        self.trigger(button, TranslationKeys.WORKS_REPOSITION_ACTION)
+        controller_class.assert_called_once_with()
+        self.assertEqual(controller_class.return_value.start_reposition.call_count, 2)
+
+        with patch.object(MoreActionsButton, "_link_properties_from_map") as link:
+            self.trigger(button, TranslationKeys.CONNECT_PROPERTIES)
+        link.assert_called_once()
+
+    def test_a_failed_rebuild_keeps_the_previous_menu_and_is_logged(self) -> None:
+        button = self.button()
+        before = self.labels(button)
+        log = patch.object(buttons_module.PythonFailLogger, "log_exception").start()
+        with patch.object(button._module_actions, "menu_actions", side_effect=RuntimeError("boom")):
+            self.open_menu(button)
+        self.assertEqual(self.labels(button), before)
+        self.assertEqual(log.call_args.kwargs["event"], "module_action_menu_refresh_failed")
 
 
 class ProjectFolderTest(CardCase):

@@ -6,6 +6,7 @@ from typing import Optional
 from ...languages.translation_keys import TranslationKeys
 from ...python.responses import DataDisplayExtractors
 from ...ui.messages_helper import ModernMessageDialog
+from ...utils.layers.geometry_edit_session import edits_through_kavitro
 from .works_create_controller import WorksCreateController
 from .works_layer_service import WorksLayerService
 from .works_reposition_controller import WorksRepositionController
@@ -20,6 +21,9 @@ class WorksCardActions:
         self._create_controller: Optional[WorksCreateController] = None
 
     def menu_actions(self) -> list:
+        # Both write the Works layer; in Geospatial mode the shared "Change location" writes Kavitro instead.
+        if edits_through_kavitro():
+            return []
         return [
             (TranslationKeys.WORKS_ADD_EXISTING_ON_MAP_ACTION, self.add_existing_point_on_map),
             (TranslationKeys.WORKS_REPOSITION_ACTION, self.reposition_on_map),

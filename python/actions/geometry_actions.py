@@ -136,6 +136,32 @@ class GeometryActions:
         )
 
     @staticmethod
+    def update_contract_geometry(item_id: str, geometry: dict) -> bool:
+        """Update the contract geometry field in the backend."""
+        return GeometryActions._update_module_geometry(
+            item_id=item_id,
+            geometry=geometry,
+            module=Module.CONTRACT.value,
+            query_filename="updateContractGeometry.graphql",
+            response_key="updateContract",
+            failure_event="contract_update_geometry_failed",
+            empty_event="contract_update_geometry_empty_response",
+        )
+
+    @staticmethod
+    def update_coordination_geometry(item_id: str, geometry: dict) -> bool:
+        """Update the coordination geometry field in the backend."""
+        return GeometryActions._update_module_geometry(
+            item_id=item_id,
+            geometry=geometry,
+            module=Module.COORDINATION.value,
+            query_filename="updateCoordinationGeometry.graphql",
+            response_key="updateCoordination",
+            failure_event="coordination_update_geometry_failed",
+            empty_event="coordination_update_geometry_empty_response",
+        )
+
+    @staticmethod
     def update_easement_geometry(item_id: str, geometry: dict) -> bool:
         """Update the easement geometry field in the backend."""
 
