@@ -382,7 +382,7 @@ class PropertyLocationDialogFlowTest(LocationFilterTestCase):
                     patch.object(PropertyArchivePlanDialog, 'confirm', return_value=True) as confirm, \
                     patch.object(MainAddPropertiesFlow, 'archive_missing_from_import') as archive, \
                     patch.object(ModernMessageDialog, 'show_warning'), \
-                    patch.object(ModernMessageDialog, 'Warning_messages_modern'):
+                    patch.object(ModernMessageDialog, 'show_warning'):
                 # A clean apply archives only what the lookup allowed, then continues the add.
                 archive.return_value = {'archived_backend': 1, 'moved_map': 3, 'errors': []}
                 dialog._missing_from_import = {'7', '8', '9'}
@@ -445,7 +445,7 @@ class PropertyLocationDialogFlowTest(LocationFilterTestCase):
                     patch.object(MainAddPropertiesFlow, 'archive_missing_from_import',
                                  side_effect=archive_side_effect), \
                     patch.object(ModernMessageDialog, 'show_warning'), \
-                    patch.object(ModernMessageDialog, 'Warning_messages_modern'):
+                    patch.object(ModernMessageDialog, 'show_warning'):
                 dialog._missing_from_import = {'8'}
                 dialog._run_missing_cleanup_if_any(then)
                 self.wait_until(lambda: then.called)
@@ -527,7 +527,7 @@ class PropertyLocationDialogFlowTest(LocationFilterTestCase):
                     patch.object(PropertyArchivePlanDialog, 'confirm') as confirm, \
                     patch.object(MainAddPropertiesFlow, 'archive_missing_from_import') as archive, \
                     patch.object(ModernMessageDialog, 'show_warning'), \
-                    patch.object(ModernMessageDialog, 'Warning_messages_modern') as warning:
+                    patch.object(ModernMessageDialog, 'show_warning') as warning:
                 dialog._missing_from_import = {'9'}
                 dialog._run_missing_cleanup_if_any(then)
                 self.wait_until(lambda: warning.called)

@@ -62,10 +62,56 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
         self._dialog_mode = mode
 
         # Every button rule and every add/cancel routing decision is read off this one
-        # object; the private flags below are now views into it, so it must exist before
+        # object; the private flags set below are views into it, so it must exist before
         # anything assigns to them.
         self._state = PropertyDialogState()
 
+        self._init_widget_refs_and_scope_state()
+        self._minimize_parent_for_location_mode(parent)
+
+        self._import_selection_orchestrator: Optional[MapSelectionOrchestrator] = None
+        self.header_label = None
+
+        # Restore parent when dialog closes (accept/reject)
+        self.finished.connect(self._on_dialog_finished)
+
+        self.lang_manager = LanguageManager()
+        self.data_loader = PropertyDataLoader()
+        self.table_manager = PropertyTableManager()
+
+        # Controllers and their state must exist before the UI is built (and before any
+        # early return below), because `finished` is already connected to
+        # `_on_dialog_finished`, which reaches into them unconditionally.
+        self._init_check_controllers_and_state()
+
+        self._setup_window()
+
+        # The import layer backs every row shown here; without it there is nothing to
+        # build a full dialog around.
+        self.property_layer = self.data_loader.property_layer
+        if self.property_layer is None:
+            self._build_missing_import_layer_ui()
+            self.show()
+            if self._dialog_mode == PropertyDialogMode.BY_LOCATION:
+                self.exec()
+            return
+        MapHelpers.clear_layer_filter(self.property_layer)
+
+        self._create_ui()
+        self._init_map_update_timer()
+        self._location_filter_helper = self._create_location_filter_helper()
+        self._setup_connections()
+        self.show()
+
+        if self._dialog_mode == PropertyDialogMode.FROM_MAP:
+            QTimer.singleShot(0, self._start_import_layer_map_selector)
+            return
+
+        # Block until done (location mode)
+        self._location_filter_helper.load_counties(self.property_layer)
+        self.exec()
+
+    def _init_widget_refs_and_scope_state(self) -> None:
         # Always define these so we can use direct `self.` access everywhere.
         self.properties_table_widget = None
         self.properties_table = None
@@ -88,6 +134,7 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
         self._archive_preliminary_missing: set[str] = set()
         self._archive_candidate_settlement: dict[str, str] = {}
 
+    def _minimize_parent_for_location_mode(self, parent) -> None:
         # Minimize parent window while this dialog is open (location mode only)
         self._parent_window = None
         self._restore_parent_on_close = False
@@ -110,24 +157,7 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
             self._parent_window = None
             self._restore_parent_on_close = False
 
-        self._import_selection_orchestrator: Optional[MapSelectionOrchestrator] = None
-        self.header_label = None
-
-        # Restore parent when dialog closes (accept/reject)
-        self.finished.connect(self._on_dialog_finished)
-
-        # Initialize managers
-        self.lang_manager = LanguageManager()
-        # Initialize helper classes
-        self.data_loader = PropertyDataLoader() #in file #PropertyDataLoader.py
-        self.table_manager = PropertyTableManager()
-
-        # Controllers and their state must exist before the UI is built (and before any
-        # early return below), because `finished` is already connected to
-        # `_on_dialog_finished`, which reaches into them unconditionally.
-        self._init_check_controllers_and_state()
-
-        # Set up dialog properties
+    def _setup_window(self) -> None:
         if self._dialog_mode == PropertyDialogMode.FROM_MAP:
             self.setWindowTitle(self.lang_manager.translate(TranslationKeys.SELECT_FROM_MAP))
             self.setModal(False)
@@ -146,19 +176,7 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
             qss_files=[QssPaths.MAIN, QssPaths.COMBOBOX, QssPaths.BUTTONS]
         )
 
-        # The import layer backs every row shown here; without it there is nothing to
-        # build a full dialog around.
-        self.property_layer = self.data_loader.property_layer
-        if self.property_layer is None:
-            self._build_missing_import_layer_ui()
-            self.show()
-            if self._dialog_mode == PropertyDialogMode.BY_LOCATION:
-                self.exec()
-            return
-        MapHelpers.clear_layer_filter(self.property_layer)
-
-        self._create_ui()
-
+    def _init_map_update_timer(self) -> None:
         # Debounce map updates triggered by rapid table selection changes
         self._map_update_timer = QTimer(self)
         self._map_update_timer.setSingleShot(True)
@@ -170,36 +188,24 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
         self._map_sync_row_limit = 1500
         self._last_map_sync_skip_count = -1
 
-        # Location filter controller (location mode only)
-        if self._dialog_mode == PropertyDialogMode.BY_LOCATION:
-            self._location_filter_helper = LocationFilterHelper(
-                county_combo=self.county_combo,
-                municipality_combo=self.municipality_combo,
-                city_combo=self.city_combo,
-                properties_table=self.properties_table,
-                after_table_update=self._after_table_update,
-                stop_checks=lambda clear_attention: self._stop_attention_checks(clear_attention=clear_attention),
-                invalidate_archive_scope=self._invalidate_archive_scope,
-                # Also refreshes the row count label, so a cleared table never shows the old count.
-                update_add_button_state=lambda _count: self._refresh_selection_info(update_map=False),
-                stop_map_update=self._map_update_timer.stop,
-                status_widget=self.location_filter_widget,
-                parent=self,
-            )
-        else:
-            self._location_filter_helper = None
-
-        self._setup_connections()
-
-        self.show()
-
-        if self._dialog_mode == PropertyDialogMode.FROM_MAP:
-            QTimer.singleShot(0, self._start_import_layer_map_selector)
-            return
-
-        # Block until done (location mode)
-        self._location_filter_helper.load_counties(self.property_layer)
-        self.exec()
+    def _create_location_filter_helper(self) -> Optional[LocationFilterHelper]:
+        """The location filter controller; map mode has none."""
+        if self._dialog_mode != PropertyDialogMode.BY_LOCATION:
+            return None
+        return LocationFilterHelper(
+            county_combo=self.county_combo,
+            municipality_combo=self.municipality_combo,
+            city_combo=self.city_combo,
+            properties_table=self.properties_table,
+            after_table_update=self._after_table_update,
+            stop_checks=lambda clear_attention: self._stop_attention_checks(clear_attention=clear_attention),
+            invalidate_archive_scope=self._invalidate_archive_scope,
+            # Also refreshes the row count label, so a cleared table never shows the old count.
+            update_add_button_state=lambda _count: self._refresh_selection_info(update_map=False),
+            stop_map_update=self._map_update_timer.stop,
+            status_widget=self.location_filter_widget,
+            parent=self,
+        )
 
     def _init_check_controllers_and_state(self) -> None:
         """Create attention-check controllers and their state fields.
@@ -411,7 +417,14 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
 
     def _create_selection_controls(self, parent_layout):
         """Create selection info and control buttons"""
-        # Table controls row (selection info + selection helpers)
+        parent_layout.addLayout(self._build_selection_row())
+        for widget in self._build_progress_widgets():
+            parent_layout.addWidget(widget)
+        # Add button is gated by selection + checks, so we manage it locally.
+        parent_layout.addLayout(self._build_footer())
+
+    def _build_selection_row(self) -> QHBoxLayout:
+        """Table controls row: selection info, plus the selection helpers in map mode."""
         controls_row = QHBoxLayout()
         controls_row.setSpacing(10)
         self.selection_info = QLabel("")
@@ -428,21 +441,26 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
                 self.lang_manager.translate(TranslationKeys.PROPERTY_TABLE_COUNT_TEMPLATE).format(count=0))
         else:
             self.selection_info.setText(self.lang_manager.translate(TranslationKeys.SELECTED_PROPERTIES_COUNT))
-            self.select_all_btn = QPushButton(self.lang_manager.translate(TranslationKeys.SELECT_ALL))
-            self.select_all_btn.setObjectName("SelectAllButton")
-            self.select_all_btn.setProperty("btnSize", ButtonSize.SMALL)
-            controls_row.addWidget(self.select_all_btn)
-            self.clear_selection_btn = QPushButton(self.lang_manager.translate(TranslationKeys.CLEAR_SELECTION))
-            self.clear_selection_btn.setObjectName("ClearSelectionButton")
-            self.clear_selection_btn.setProperty("btnSize", ButtonSize.SMALL)
-            controls_row.addWidget(self.clear_selection_btn)
-            self.reselect_from_map_btn = QPushButton(self.lang_manager.translate(TranslationKeys.RESELECT_FROM_MAP))
-            self.reselect_from_map_btn.setObjectName("ConfirmButton")
-            self.reselect_from_map_btn.setProperty("variant", ButtonVariant.PRIMARY)
-            self.reselect_from_map_btn.setProperty("btnSize", ButtonSize.SMALL)
-            controls_row.addWidget(self.reselect_from_map_btn)
-        parent_layout.addLayout(controls_row)
+            self._add_map_selection_buttons(controls_row)
+        return controls_row
 
+    def _add_map_selection_buttons(self, controls_row: QHBoxLayout) -> None:
+        self.select_all_btn = QPushButton(self.lang_manager.translate(TranslationKeys.SELECT_ALL))
+        self.select_all_btn.setObjectName("SelectAllButton")
+        self.select_all_btn.setProperty("btnSize", ButtonSize.SMALL)
+        controls_row.addWidget(self.select_all_btn)
+        self.clear_selection_btn = QPushButton(self.lang_manager.translate(TranslationKeys.CLEAR_SELECTION))
+        self.clear_selection_btn.setObjectName("ClearSelectionButton")
+        self.clear_selection_btn.setProperty("btnSize", ButtonSize.SMALL)
+        controls_row.addWidget(self.clear_selection_btn)
+        self.reselect_from_map_btn = QPushButton(self.lang_manager.translate(TranslationKeys.RESELECT_FROM_MAP))
+        self.reselect_from_map_btn.setObjectName("ConfirmButton")
+        self.reselect_from_map_btn.setProperty("variant", ButtonVariant.PRIMARY)
+        self.reselect_from_map_btn.setProperty("btnSize", ButtonSize.SMALL)
+        controls_row.addWidget(self.reselect_from_map_btn)
+
+    def _build_progress_widgets(self) -> list:
+        """Check and add progress, in layout order; all start hidden."""
         # Give wrapped status text the full width and its required height.
         self.check_progress_bar = GlowProgressBar()
         self.check_progress_bar.setObjectName("CheckProgressBar")
@@ -450,35 +468,33 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
         self.check_progress_bar.setRange(0, 1)
         self.check_progress_bar.setValue(0)
         self.check_progress_bar.setVisible(False)
-        parent_layout.addWidget(self.check_progress_bar)
         self.add_progress_label = QLabel("")
         self.add_progress_label.setObjectName("AddProgressLabel")
         self.add_progress_label.setWordWrap(True)
         self.add_progress_label.setTextFormat(Qt.TextFormat.PlainText)
         self.add_progress_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         self.add_progress_label.setVisible(False)
-        parent_layout.addWidget(self.add_progress_label)
         self.add_progress_bar = GlowProgressBar()
         self.add_progress_bar.setObjectName("AddProgressBar")
         self.add_progress_bar.setRange(0, 1)
         self.add_progress_bar.setValue(0)
         self.add_progress_bar.setFormat("%p%")
         self.add_progress_bar.hide()
-        parent_layout.addWidget(self.add_progress_bar)
         self.add_detail_label = QLabel("")
         self.add_detail_label.setWordWrap(True)
         self.add_detail_label.setTextFormat(Qt.TextFormat.PlainText)
         self.add_detail_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
         self.add_detail_label.hide()
-        parent_layout.addWidget(self.add_detail_label)
         self.review_additions_button = QPushButton(self.lang_manager.translate(
             TranslationKeys.PROPERTY_IMPORT_REVIEW).format(count=0))
         self.review_additions_button.setAutoDefault(False)
         self.review_additions_button.hide()
         self.review_additions_button.clicked.connect(self._on_review_additions)
-        parent_layout.addWidget(self.review_additions_button)
+        return [self.check_progress_bar, self.add_progress_label, self.add_progress_bar,
+                self.add_detail_label, self.review_additions_button]
 
-        # Footer with main actions
+    def _build_footer(self) -> QHBoxLayout:
+        """Footer with the main actions."""
         footer_layout = QHBoxLayout()
         footer_layout.setSpacing(10)
         self.cancel_button = QPushButton(self.lang_manager.translate(TranslationKeys.CANCEL_BUTTON))
@@ -507,9 +523,7 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
         self.add_button.setProperty("variant", ButtonVariant.SUCCESS)
         footer_layout.addWidget(self.add_button)
 
-        parent_layout.addLayout(footer_layout)
-
-        # Add button is gated by selection + checks, so we manage it locally.
+        return footer_layout
 
     def _setup_connections(self):
         """Set up signal connections"""

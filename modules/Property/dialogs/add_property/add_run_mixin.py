@@ -92,7 +92,7 @@ class PropertyAddRunMixin:
         self._set_add_ui_state(active=True)
         runner.start()
 
-    def _on_add_progress(self, done: int, total: int, phase: str, last_tunnus: str) -> None:
+    def _on_add_progress(self, done: int, total: int, _phase: str, last_tunnus: str) -> None:
         self._add_last_tunnus = last_tunnus
         self._add_last_progress = (done, total)
         if self._add_wait_reason != 'cancelling':
@@ -148,43 +148,12 @@ class PropertyAddRunMixin:
         self.add_detail_label.setVisible(bool(detail))
 
     def _on_add_finished(self, summary: dict) -> None:
-        if self._add_mode == AddMode.REVIEW:
-            previous = self._add_summary
-            replaced = set(summary.get('applied', [])) | {item['tunnus'] for item in summary['errors']}
-            refreshed = {item['tunnus']: item for item in summary.get('deferred', [])}
-            self._deferred_additions = [refreshed.pop(item['tunnus'], item)
-                                       for item in self._deferred_additions if item['tunnus'] not in replaced]
-            self._deferred_additions.extend(refreshed.values())
-            # A review started from a check has no earlier run to merge counts into.
-            if previous is not None:
-                summary = dict(previous, succeeded=previous['succeeded'] + summary['succeeded'],
-                               failed=previous['failed'] + summary['failed'],
-                               errors=previous['errors'] + summary['errors'],
-                               canceled=summary['canceled'], stopped=previous['stopped'] or summary['stopped'],
-                               unfinished=summary.get('unfinished'), deferred=self._deferred_additions)
-        else:
-            self._deferred_additions = list(summary.get('deferred') or [])
+        summary = self._take_deferred_from_summary(summary)
         self._decisions_from_import = True
         self._add_summary = summary
-        try:
-            canceled = bool(summary.get("canceled")) if isinstance(summary, dict) else False
-            done = int(summary.get("done") or 0) if isinstance(summary, dict) else 0
-            total = int(summary.get("total") or 0) if isinstance(summary, dict) else 0
-        except (TypeError, ValueError):  # non-numeric counters
-            canceled = False
-            done = 0
-            total = 0
+        canceled, done, total = self._summary_counts(summary)
 
-        if self._add_runner is not None:
-            try:
-                self._add_runner.deleteLater()
-            except RuntimeError as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module="property",
-                    event="add_property_runner_delete_failed",
-                )
-        self._add_runner = None
+        self._release_add_runner()
         self._add_in_progress = False
         self._add_progress_timer.stop()
         self._add_wait_reason = None
@@ -197,28 +166,8 @@ class PropertyAddRunMixin:
         self.add_progress_bar.setVisible(total > 0)
 
         if total > 0:
-            prefix = self.lang_manager.translate(TranslationKeys.ADD_UPDATE_PROGRESS_FINISHED)
-            if self._add_mode == AddMode.WITHOUT_CHECKS:
-                prefix = self.lang_manager.translate(TranslationKeys.ADD_UPDATE_PROGRESS_FINISHED_NO_CHECKS)
-
-            if canceled:
-                template = self.lang_manager.translate(TranslationKeys.ADD_UPDATE_PROGRESS_CANCELLED_TEMPLATE)
-                self.add_progress_label.setText(template.format(prefix=prefix, done=done, total=total))
-                # Reviewed runs keep their results visible, including any completed writes.
-                try:
-                    if 'succeeded' not in summary:
-                        self.reject()
-                        return
-                except Exception as exc:
-                    PythonFailLogger.log_exception(
-                        exc,
-                        module="property",
-                        event="add_property_reject_failed",
-                    )
-            else:
-                template = self.lang_manager.translate(TranslationKeys.ADD_UPDATE_PROGRESS_TEMPLATE)
-                self.add_progress_label.setText(template.format(prefix=prefix, done=done, total=total))
-            self.add_progress_label.setVisible(True)
+            if self._show_finished_counts(summary, canceled=canceled, done=done, total=total):
+                return
         else:
             self.add_progress_label.setVisible(False)
 
@@ -228,6 +177,76 @@ class PropertyAddRunMixin:
             self._update_add_button_state()
             self._show_add_summary()
         self._add_mode = None
+
+    def _take_deferred_from_summary(self, summary: dict) -> dict:
+        """Keep the run's undecided rows; a review run also folds its counts into the earlier run."""
+        if self._add_mode != AddMode.REVIEW:
+            self._deferred_additions = list(summary.get('deferred') or [])
+            return summary
+
+        previous = self._add_summary
+        replaced = set(summary.get('applied', [])) | {item['tunnus'] for item in summary['errors']}
+        refreshed = {item['tunnus']: item for item in summary.get('deferred', [])}
+        self._deferred_additions = [refreshed.pop(item['tunnus'], item)
+                                   for item in self._deferred_additions if item['tunnus'] not in replaced]
+        self._deferred_additions.extend(refreshed.values())
+        # A review started from a check has no earlier run to merge counts into.
+        if previous is None:
+            return summary
+        return dict(previous, succeeded=previous['succeeded'] + summary['succeeded'],
+                    failed=previous['failed'] + summary['failed'],
+                    errors=previous['errors'] + summary['errors'],
+                    canceled=summary['canceled'], stopped=previous['stopped'] or summary['stopped'],
+                    unfinished=summary.get('unfinished'), deferred=self._deferred_additions)
+
+    @staticmethod
+    def _summary_counts(summary: dict) -> tuple[bool, int, int]:
+        """(canceled, done, total) of a run summary; unreadable counters count as nothing."""
+        try:
+            canceled = bool(summary.get("canceled")) if isinstance(summary, dict) else False
+            done = int(summary.get("done") or 0) if isinstance(summary, dict) else 0
+            total = int(summary.get("total") or 0) if isinstance(summary, dict) else 0
+        except (TypeError, ValueError):  # non-numeric counters
+            return False, 0, 0
+        return canceled, done, total
+
+    def _release_add_runner(self) -> None:
+        if self._add_runner is not None:
+            try:
+                self._add_runner.deleteLater()
+            except RuntimeError as exc:
+                PythonFailLogger.log_exception(
+                    exc,
+                    module="property",
+                    event="add_property_runner_delete_failed",
+                )
+        self._add_runner = None
+
+    def _show_finished_counts(self, summary: dict, *, canceled: bool, done: int, total: int) -> bool:
+        """Show the finished run's counts. True when a cancelled first run closed the dialog."""
+        prefix = self.lang_manager.translate(TranslationKeys.ADD_UPDATE_PROGRESS_FINISHED)
+        if self._add_mode == AddMode.WITHOUT_CHECKS:
+            prefix = self.lang_manager.translate(TranslationKeys.ADD_UPDATE_PROGRESS_FINISHED_NO_CHECKS)
+
+        if canceled:
+            template = self.lang_manager.translate(TranslationKeys.ADD_UPDATE_PROGRESS_CANCELLED_TEMPLATE)
+            self.add_progress_label.setText(template.format(prefix=prefix, done=done, total=total))
+            # Reviewed runs keep their results visible, including any completed writes.
+            try:
+                if 'succeeded' not in summary:
+                    self.reject()
+                    return True
+            except Exception as exc:
+                PythonFailLogger.log_exception(
+                    exc,
+                    module="property",
+                    event="add_property_reject_failed",
+                )
+        else:
+            template = self.lang_manager.translate(TranslationKeys.ADD_UPDATE_PROGRESS_TEMPLATE)
+            self.add_progress_label.setText(template.format(prefix=prefix, done=done, total=total))
+        self.add_progress_label.setVisible(True)
+        return False
 
     def _show_add_summary(self):
         summary = self._add_summary

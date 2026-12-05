@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from .property_add_flow import BackendPropertyVerifier
 from .property_backend_update import UpdatePropertyData
-from .property_delete import deleteProperty
+from .property_delete import PropertyDeletion
 from ....utils.TagsEngines import TagsHelpers
 from ....languages.language_manager import LanguageManager
 from ....languages.translation_keys import TranslationKeys
@@ -45,7 +45,7 @@ class BackendPropertyActions:
                 summary["failed"] += 1
                 break
 
-            ok = UpdatePropertyData._archive_a_propertie(item_id=str(prop_id), archive_tag=tag_id)
+            ok = UpdatePropertyData.archive_property(item_id=str(prop_id), archive_tag=tag_id)
             if ok:
                 summary["succeeded"] += 1
             else:
@@ -80,7 +80,7 @@ class BackendPropertyActions:
                 break
 
             prop_id = archived_ids[0]
-            ok = UpdatePropertyData._unarchive_property_data(item_id=prop_id)
+            ok = UpdatePropertyData.unarchive_property(item_id=prop_id)
             if ok:
                 summary["succeeded"] += 1
             else:
@@ -109,7 +109,7 @@ class BackendPropertyActions:
                     if not ids:
                         continue  # Confirmed absent; no backend deletion is needed.
                     property_id = ids[0]
-                ok, message = deleteProperty.delete_single_item(str(property_id))
+                ok, message = PropertyDeletion.delete_single_item(str(property_id))
                 if not ok:
                     raise RuntimeError(message or LanguageManager().translate(TranslationKeys.PROPERTY_ADD_WRITE_FAILED))
             except Exception as exc:

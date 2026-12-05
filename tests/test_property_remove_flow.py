@@ -60,9 +60,9 @@ class SettingsRemoveFlowTest(unittest.TestCase):
         self.events = []
         dialogs = flow_module.ModernMessageDialog
         self.patches = [
-            patch.object(dialogs, 'Info_messages_modern',
+            patch.object(dialogs, 'show_info',
                          side_effect=lambda title, message: self.events.append(('info', title, message))),
-            patch.object(dialogs, 'Warning_messages_modern',
+            patch.object(dialogs, 'show_warning',
                          side_effect=lambda title, message: self.events.append(('warning', title, message))),
             patch.object(flow_module, 'MapSelectionOrchestrator', _FakeOrchestrator),
             patch.object(flow_module.PropertyRowBuilder, 'rows_from_features',

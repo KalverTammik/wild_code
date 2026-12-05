@@ -145,35 +145,43 @@ class MainLayerCheckController(QObject):
         if self._main_layer_lookup:
             feature = self._main_layer_lookup.get(tunnus)
 
-        causes: List[str] = []
         if feature is None:
-            if self._lookup_is_complete:
-                # One batched read already asked the layer about every tunnus in this
-                # run, so a miss is the answer. Scanning the whole layer again cannot
-                # find what that read did not, and it is a full scan per missing row.
-                causes.append("missing in main layer")
-                return causes
+            feature, cause = self._read_main_feature(main_layer, tunnus)
+            if cause is not None:
+                return [cause]
 
-            try:
-                matches = MapHelpers.find_features_by_fields_and_values(
-                    main_layer, Katastriyksus.tunnus, [tunnus], strict=True)
-            except Exception as exc:
-                # A failed read says nothing about the property, so it must not
-                # become "missing in main layer": the user would look for the wrong fix.
-                PythonFailLogger.log_exception(
-                    exc,
-                    module=Module.PROPERTY.value,
-                    event="main_layer_lookup_failed",
-                    extra={"tunnus": tunnus},
-                )
-                causes.append(TranslationKeys.ATTENTION_CAUSE_MAIN_LAYER_LOOKUP_FAILED)
-                return causes
+        if self._main_layer_is_older(feature, tunnus, import_muudet):
+            return [TranslationKeys.ATTENTION_CAUSE_MAIN_LAYER_OLDER]
+        return []
 
-            if not matches:
-                causes.append("missing in main layer")
-                return causes
+    def _read_main_feature(self, main_layer, tunnus: str) -> Tuple[Any, Optional[str]]:
+        """Read the MAIN feature the batched lookup did not hold: (feature, None) or (None, cause)."""
+        if self._lookup_is_complete:
+            # One batched read already asked the layer about every tunnus in this
+            # run, so a miss is the answer. Scanning the whole layer again cannot
+            # find what that read did not, and it is a full scan per missing row.
+            return None, TranslationKeys.ATTENTION_CAUSE_MISSING_MAIN_LAYER
 
-            feature = matches[0]
+        try:
+            matches = MapHelpers.find_features_by_fields_and_values(
+                main_layer, Katastriyksus.tunnus, [tunnus], strict=True)
+        except Exception as exc:
+            # A failed read says nothing about the property, so it must not
+            # become "missing in main layer": the user would look for the wrong fix.
+            PythonFailLogger.log_exception(
+                exc,
+                module=Module.PROPERTY.value,
+                event="main_layer_lookup_failed",
+                extra={"tunnus": tunnus},
+            )
+            return None, TranslationKeys.ATTENTION_CAUSE_MAIN_LAYER_LOOKUP_FAILED
+
+        if not matches:
+            return None, TranslationKeys.ATTENTION_CAUSE_MISSING_MAIN_LAYER
+        return matches[0], None
+
+    def _main_layer_is_older(self, feature, tunnus: str, import_muudet) -> bool:
+        """True when the import's change date is newer than the MAIN feature's."""
         try:
             main_muudet_raw = feature.attribute(Katastriyksus.muudet)
         except KeyError:  # the layer has no such field
@@ -194,7 +202,4 @@ class MainLayerCheckController(QObject):
 
         main_dt = DateHelpers.parse_iso(str(main_iso) if main_iso is not None else "")
 
-        if import_dt and main_dt and import_dt > main_dt:
-            causes.append("main layer older")
-
-        return causes
+        return bool(import_dt and main_dt and import_dt > main_dt)

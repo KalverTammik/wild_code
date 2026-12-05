@@ -52,8 +52,7 @@ from Kavitro_dev.widgets.DataDisplayWidgets import task_file_external_open as ex
 from Kavitro_dev.widgets.DataDisplayWidgets import task_file_identity
 
 # Anything that could open a modal window if a regression reached it.
-MESSAGE_DIALOG_METHODS = ("Info_messages_modern", "Warning_messages_modern", "Error_messages_modern",
-                          "show_info", "show_warning", "show_error", "ask_choice_modern", "get_text_modern")
+MESSAGE_DIALOG_METHODS = ("show_info", "show_warning", "show_error", "ask_choice_modern", "get_text_modern")
 
 
 def logged(log_mock) -> list[str]:
@@ -143,6 +142,19 @@ class MainLayerCheckLookupTest(unittest.TestCase):
         feature.attribute.side_effect = KeyError("muudet")
         controller = self.controller(lookup={"1234": feature})
         self.assertEqual(controller._compute_causes_for_row(0), [])
+
+    def test_newer_import_date_marks_the_main_feature_older(self) -> None:
+        feature = Mock()
+        feature.attribute.return_value = "2020-01-01"
+        controller = MainLayerCheckController()
+        self.addCleanup(controller.deleteLater)
+        controller.configure(
+            rows_for_verify_by_row={0: ("1234", "2025-01-01"), 1: ("5678", "2019-01-01")},
+            main_layer=Mock(),
+            main_layer_lookup={"1234": feature, "5678": feature},
+        )
+        self.assertEqual(controller._compute_causes_for_row(0), ["main layer older"])
+        self.assertEqual(controller._compute_causes_for_row(1), [])
 
     def test_unexpected_attribute_error_is_not_swallowed(self) -> None:
         feature = Mock()
@@ -386,7 +398,6 @@ class AddDialogHandlersTest(LocationFilterTestCase):
         layer = SimpleNamespace(id=Mock(side_effect=RuntimeError("deleted")), source=lambda: "memory://x")
         self.assertEqual(layer_identity(layer), ("", "memory://x"))
         self.assertEqual(layer_identity(None), ("", ""))
-        self.assertEqual(layer_identity(object()), ("", ""))
 
 
 if __name__ == "__main__":

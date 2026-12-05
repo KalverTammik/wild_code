@@ -26,13 +26,10 @@ class AttentionDisplayRules:
         return AttentionDisplayRules._normalize_causes(main_causes, backend_causes)
 
     @staticmethod
-    def _translate_cause_text(cause: str, translate=None) -> str:
+    def _translate_cause_text(cause: str, translate) -> str:
         text = str(cause or "").strip()
         if not text:
             return ""
-
-        if not callable(translate):
-            return text
 
         key_by_cause = {
             "backend lookup failed": TranslationKeys.ATTENTION_CAUSE_BACKEND_LOOKUP_FAILED,
@@ -66,7 +63,7 @@ class AttentionDisplayRules:
         return translated or text
 
     @staticmethod
-    def causes_text(causes: Sequence[object] | None, translate=None) -> str:
+    def causes_text(causes: Sequence[object] | None, translate) -> str:
         """Translated reasons of one column, for that column's tooltip."""
         parts = [AttentionDisplayRules._translate_cause_text(cause, translate=translate)
                  for cause in AttentionDisplayRules._normalize_causes(causes)]

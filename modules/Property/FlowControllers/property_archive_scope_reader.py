@@ -16,16 +16,16 @@ from .property_archive_plan import PropertyArchiveScope
 
 
 def layer_identity(layer) -> tuple[str, str]:
-    """(id, source) of a layer; empty strings for None, a non-layer or a deleted layer."""
+    """(id, source) of a layer; empty strings for None or a deleted layer."""
     if layer is None:
         return ("", "")
     try:
         layer_id = str(layer.id() or "")
-    except (AttributeError, RuntimeError):  # not a layer, or deleted
+    except RuntimeError:  # the layer was deleted
         layer_id = ""
     try:
         source = str(layer.source() or "")
-    except (AttributeError, RuntimeError):  # not a layer, or deleted
+    except RuntimeError:  # the layer was deleted
         source = ""
     return (layer_id, source)
 

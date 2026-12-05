@@ -49,7 +49,7 @@ class PropertiesConnectedElementsQueries:
             return None
         return str(module_name).lower()
 
-    def fetch_module_data(self, module_name, propertie_id):
+    def fetch_module_data(self, module_name, property_id):
         module_key = self._normalize_module_key(module_name)
         if not module_key:
             return []
@@ -60,7 +60,7 @@ class PropertiesConnectedElementsQueries:
 
         query = self.query_loader.load_query_properties_connected_elements(module_file)
         if module_key == Module.WORKS.value:
-            return self._fetch_works(query, propertie_id)
+            return self._fetch_works(query, property_id)
 
         variables = {
             "tagsFirst": 10,
@@ -71,7 +71,7 @@ class PropertiesConnectedElementsQueries:
                 }
             ]
         }
-        return self._fetch_pages(query, propertie_id, f"{module_key}s", variables, module_key=module_key)
+        return self._fetch_pages(query, property_id, f"{module_key}s", variables, module_key=module_key)
 
     def _fetch_works(self, query: str, property_id) -> List[Dict[str, Any]]:
         # A work is a task whose type the Works module lists; with no types chosen it lists every task.
@@ -123,12 +123,12 @@ class PropertiesConnectedElementsQueries:
         )
         return nodes
 
-    def fetch_all_module_data(self, propertie_id) -> ConnectedModuleData:
+    def fetch_all_module_data(self, property_id) -> ConnectedModuleData:
         result = ConnectedModuleData()
         module_keys = list(self.module_to_filename.keys())
         with ThreadPoolExecutor(max_workers=min(4, len(module_keys))) as executor:
             future_by_module = {
-                module_key: executor.submit(self.fetch_module_data, module_key, propertie_id)
+                module_key: executor.submit(self.fetch_module_data, module_key, property_id)
                 for module_key in module_keys
             }
 
@@ -149,10 +149,6 @@ class PropertiesConnectedElementsQueries:
         return result
 
 class ProcessElementData:
-    def process_response_data(self, module_key: str, payload: Dict[str, Any]):
-        module_key = module_key or ""
-        return self.connection_nodes(self.connection_block(f"{module_key}s", payload))
-
     @staticmethod
     def connection_block(connection_field: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         property_block = ((payload or {}).get("data") or {}).get("property") or {}
@@ -249,7 +245,7 @@ class PropertyConnectionFormatter:
         if not isinstance(node, dict):
             return {"raw": node}
 
-        summary = {
+        return {
             "id": node.get("id"),
             "number": node.get("number") or node.get("code"),
             "title": node.get("name") or node.get("title"),
@@ -262,7 +258,6 @@ class PropertyConnectionFormatter:
             "updatedAt": node.get("updatedAt") or node.get("modifiedAt"),
             "raw": node,
         }
-        return summary
 
     @staticmethod
     def _extract_nested_text(node: Dict[str, Any], *paths: Tuple[str, ...]) -> Optional[str]:

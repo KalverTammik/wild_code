@@ -3,9 +3,8 @@
 1. In Geospatial mode **Lisa kinnistuid** follows the import layer, and the add dialog
    stops in its missing-layer view without building the rest.
 2. A new SHP import replaces the earlier tagged import layers, so one import layer stays.
-3. **Kustuta ID järgi** loads the record and asks before deleting; no preview, no delete.
-4. A related-records answer for an earlier map pick is ignored once a newer pick started.
-5. The related-records group arrow has a tooltip and an accessible name.
+3. A related-records answer for an earlier map pick is ignored once a newer pick started.
+4. The related-records group arrow has a tooltip and an accessible name.
 """
 from __future__ import annotations
 
@@ -27,11 +26,7 @@ from Kavitro_dev.constants.layer_constants import IMPORT_PROPERTY_TAG
 from Kavitro_dev.engines.LayerCreationEngine import MailablGroupFolders, get_layer_engine
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import TranslationKeys
-from Kavitro_dev.modules.Property.dialogs import delete_property_dialog as delete_dialog_module
-from Kavitro_dev.modules.Property.dialogs.delete_property_dialog import DeletePropertyUI
-from Kavitro_dev.modules.Property.FlowControllers import property_delete as delete_module
 from Kavitro_dev.modules.Property.FlowControllers import property_shp_import_flow as flow_module
-from Kavitro_dev.modules.Property.FlowControllers.property_delete import deleteProperty
 from Kavitro_dev.modules.Property.FlowControllers.property_shp_import_flow import SHPLayerLoader, SHPLoadStatus
 from Kavitro_dev.modules.Property.widgets import property_ui_tools as tools_module
 from Kavitro_dev.modules.Property.widgets.property_tree_widget import ModuleConnectionSection
@@ -210,108 +205,6 @@ class CanonicalImportLayerTest(unittest.TestCase):
 # ---------------------------------------------------------------- 3: delete by ID
 
 
-class DeleteByIdPreviewTest(unittest.TestCase):
-    def _client(self, *responses):
-        client = Mock()
-        client.send_query.side_effect = list(responses)
-        return patch.object(delete_module, "APIClient", return_value=client), client
-
-    def test_preview_reads_number_and_address(self) -> None:
-        listing = {"properties": {"edges": [
-            {"node": {"id": "9", "displayAddress": "Other"}},
-            {"node": {"id": "42", "displayAddress": "Kase tee 1"}},
-        ]}}
-        api, client = self._client({"property": {"cadastralUnitNumber": "12345:001:0001"}}, listing)
-        with api:
-            status, data = deleteProperty.load_preview("42")
-
-        self.assertEqual(status, deleteProperty.PREVIEW_OK)
-        # Without pageInfo the edges count: one other record shares the number.
-        self.assertEqual(data, {"id": "42", "number": "12345:001:0001", "address": "Kase tee 1", "others": 1})
-        where = client.send_query.call_args_list[1].kwargs["variables"]["where"]["AND"][0]
-        self.assertEqual(where["value"], "12345:001:0001")
-
-    def test_missing_record_is_not_found(self) -> None:
-        api, _client = self._client({"property": None})
-        with api:
-            status, _data = deleteProperty.load_preview("42")
-        self.assertEqual(status, deleteProperty.PREVIEW_NOT_FOUND)
-
-    def test_request_error_is_a_failed_preview(self) -> None:
-        api, _client = self._client(RuntimeError("offline"))
-        with api:
-            status, data = deleteProperty.load_preview("42")
-        self.assertEqual(status, deleteProperty.PREVIEW_FAILED)
-        self.assertTrue(data["error"])
-
-
-class DeleteByIdDialogTest(unittest.TestCase):
-    def setUp(self) -> None:
-        with patch.object(DeletePropertyUI, "exec", return_value=0):
-            self.dialog = DeletePropertyUI(None)
-        self.addCleanup(self.dialog.deleteLater)
-        self.dialog._id_input.setText(" 42 ")
-        patches = {
-            "preview": patch.object(deleteProperty, "load_preview"),
-            "delete": patch.object(deleteProperty, "delete_single_item", return_value=(True, "")),
-            "dialogs": patch.object(delete_dialog_module, "ModernMessageDialog"),
-            "log": patch.object(delete_dialog_module, "PythonFailLogger"),
-        }
-        self.mocks = {}
-        for name, p in patches.items():
-            self.mocks[name] = p.start()
-            self.addCleanup(p.stop)
-
-    def _preview(self, status, data=None):
-        self.mocks["preview"].return_value = (status, data or {})
-
-    def test_confirm_dialog_shows_the_record_and_defaults_to_cancel(self) -> None:
-        self._preview(deleteProperty.PREVIEW_OK, {"id": "42", "number": "123:45", "address": "Kase tee 1"})
-        self.mocks["dialogs"].ask_yes_no.return_value = False
-
-        self.dialog._on_confirm_clicked()
-
-        self.mocks["preview"].assert_called_once_with("42")
-        args, kwargs = self.mocks["dialogs"].ask_yes_no.call_args
-        self.assertIn("123:45", args[1])
-        self.assertIn("Kase tee 1", args[1])
-        self.assertEqual(kwargs["default"], kwargs["no_label"])
-        self.mocks["delete"].assert_not_called()
-        self.assertTrue(self.dialog._btn_confirm.isEnabled())
-
-    def test_confirmed_delete_runs(self) -> None:
-        self._preview(deleteProperty.PREVIEW_OK, {"id": "42", "number": "123:45", "address": ""})
-        self.mocks["dialogs"].ask_yes_no.return_value = True
-
-        self.dialog._on_confirm_clicked()
-
-        self.mocks["delete"].assert_called_once_with("42")
-
-    def test_failed_preview_does_not_delete(self) -> None:
-        for status in (deleteProperty.PREVIEW_FAILED, deleteProperty.PREVIEW_NOT_FOUND):
-            with self.subTest(status=status):
-                self.mocks["dialogs"].reset_mock()
-                self._preview(status, {"error": "offline"})
-
-                self.dialog._on_confirm_clicked()
-
-                self.mocks["dialogs"].show_warning.assert_called_once()
-                self.mocks["dialogs"].ask_yes_no.assert_not_called()
-                self.mocks["delete"].assert_not_called()
-
-    def test_an_error_does_not_escape_the_slot(self) -> None:
-        self.mocks["preview"].side_effect = RuntimeError("boom")
-
-        self.dialog._on_confirm_clicked()
-
-        self.mocks["log"].log_exception.assert_called_once()
-        self.mocks["delete"].assert_not_called()
-        self.assertTrue(self.dialog._btn_cancel.isEnabled())
-
-
-# ---------------------------------------------------------------- 4: stale related records
-
-
 class _FakeTree(QWidget):
     """A real widget: the tools skip a tree that is not a live Qt object."""
 
@@ -330,7 +223,6 @@ class _FakeUi(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.tree_section = _FakeTree()
-        self.property_selection_completed = Mock()
         self._active_token = 1
 
     def is_token_active(self, token) -> bool:

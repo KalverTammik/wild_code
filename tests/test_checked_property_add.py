@@ -283,9 +283,9 @@ class CheckedPropertyAddTest(unittest.TestCase):
         context = {'data': self.data, 'main_date': None}
         controller = BackendVerifyController()
         rows, waits, finished, guard_on_main = [], [], [], []
-        forward = controller._forward
-        controller._forward = lambda *args: (
-            guard_on_main.append(threading.current_thread() is threading.main_thread()), forward(*args))
+        is_current = controller._is_current
+        controller._is_current = lambda worker: (
+            guard_on_main.append(threading.current_thread() is threading.main_thread()), is_current(worker))[1]
         controller.rowResult.connect(lambda row, number, result: rows.append(number))
         controller.waiting.connect(lambda seconds, reason: waits.append((seconds, reason)))
         controller.finished.connect(finished.append)

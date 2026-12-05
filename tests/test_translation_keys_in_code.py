@@ -41,8 +41,7 @@ TEXT_SINK_CALLS = {
     "QListWidgetItem", "QTreeWidgetItem", "QTableWidgetItem", "QStandardItem",
 }
 # Calls whose first two arguments are a dialog title and message.
-DIALOG_CALLS = {"show_warning", "show_info", "show_error", "ask_yes_no", "ask_choice_modern", "Info_messages_modern",
-                "Warning_messages_modern", "Error_messages_modern"}
+DIALOG_CALLS = {"show_warning", "show_info", "show_error", "ask_yes_no", "ask_choice_modern"}
 # Calls with a shown text at a fixed position: file dialog caption and filter, a failed link's reason that the
 # draw flow puts in its message, the PDF layout labels.
 POSITIONAL_TEXT_CALLS = {

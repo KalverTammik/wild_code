@@ -135,6 +135,40 @@ class PropertyAttentionChecksMixin:
             return
 
         date_helpers = DateHelpers()
+        entries = self._collect_check_rows(table, date_helpers)
+
+        self._stop_attention_checks(clear_attention=False)
+
+        self._check_run_seq += 1
+        run = PropertyCheckRun(entries, run_id=self._check_run_seq)
+        self._check_run = run
+        self._checks_running = bool(entries)
+
+        self._update_run_checks_button()
+
+        self._set_check_progress(0, run.total)
+
+        # Gate Add button while checks are running.
+        self._update_add_button_state()
+
+        if not entries:
+            self._set_check_progress(0, 0)
+            return
+
+        # Cache MAIN layer once per run (UI-thread access).
+        run.main_layer = self._resolve_main_layer_cached()
+        lookup = self._build_main_layer_lookup(run.main_layer, run.tunnused())
+        run.main_layer_lookup = lookup or {}
+        run.lookup_is_complete = lookup is not None
+        import_context = self._build_import_context(run, date_helpers)
+
+        self._start_main_checks(run)
+        self._mark_rows_in_progress(table, run)
+        self._update_check_status_label()
+        self._start_backend_verify(run, source=source, import_context=import_context)
+
+    def _collect_check_rows(self, table, date_helpers: DateHelpers) -> list[CheckRow]:
+        """One CheckRow per table row that has a tunnus, keeping the UI responsive."""
         entries = []
         event_counter = 0
         for row_idx in range(PropertyTableManager.row_count(table)):
@@ -163,30 +197,11 @@ class PropertyAttentionChecksMixin:
                 QCoreApplication.processEvents()
         if event_counter and event_counter % self._rows_process_events_every != 0:
             QCoreApplication.processEvents()
+        return entries
 
-        self._stop_attention_checks(clear_attention=False)
-
-        self._check_run_seq += 1
-        run = PropertyCheckRun(entries, run_id=self._check_run_seq)
-        self._check_run = run
-        self._checks_running = bool(entries)
-
-        self._update_run_checks_button()
-
-        self._set_check_progress(0, run.total)
-
-        # Gate Add button while checks are running.
-        self._update_add_button_state()
-
-        if not entries:
-            self._set_check_progress(0, 0)
-            return
-
-        # Cache MAIN layer once per run (UI-thread access).
-        run.main_layer = self._resolve_main_layer_cached()
-        lookup = self._build_main_layer_lookup(run.main_layer, run.tunnused())
-        run.main_layer_lookup = lookup or {}
-        run.lookup_is_complete = lookup is not None
+    @staticmethod
+    def _build_import_context(run: PropertyCheckRun, date_helpers: DateHelpers) -> dict:
+        """What the backend check needs to know about each imported row, by tunnus."""
         import_context = {}
         for entry in run.rows:
             main = run.main_layer_lookup.get(entry.tunnus)
@@ -197,7 +212,9 @@ class PropertyAttentionChecksMixin:
                          'address': PropertyDataLoader.build_import_address(entry.feature)},
                 'main_date': main_date,
             }
+        return import_context
 
+    def _start_main_checks(self, run: PropertyCheckRun) -> None:
         batch_size, interval_ms = main_check_batch_params(run.total)
 
         # A fresh run has nothing checked yet, so the controller starts from empty.
@@ -226,7 +243,8 @@ class PropertyAttentionChecksMixin:
             interval_ms=interval_ms,
         )
 
-        # Mark in-progress in the Attention column.
+    def _mark_rows_in_progress(self, table, run: PropertyCheckRun) -> None:
+        """Mark in-progress in the Attention column."""
         table.setUpdatesEnabled(False)
         for entry in run.rows:
             self._set_attention_row(
@@ -239,8 +257,7 @@ class PropertyAttentionChecksMixin:
             )
         table.setUpdatesEnabled(True)
 
-        self._update_check_status_label()
-
+    def _start_backend_verify(self, run: PropertyCheckRun, *, source: str, import_context: dict) -> None:
         try:
             self._backend_verify_controller.start(run.controller_rows(), source=source,
                                                  import_context_by_tunnus=import_context)
@@ -431,12 +448,11 @@ class PropertyAttentionChecksMixin:
         if run is None:
             return []
 
-        rows: list[int] = []
-        for row_idx in run.row_indices():
-            if AttentionDisplayRules.combined_causes(*run.causes_for_row(row_idx)):
-                rows.append(int(row_idx))
-
-        return sorted(set(rows))
+        return sorted({
+            int(row_idx)
+            for row_idx in run.row_indices()
+            if AttentionDisplayRules.combined_causes(*run.causes_for_row(row_idx))
+        })
 
     def _apply_attention_only_filter(self, attention_rows: list[int]) -> None:
         table = self.properties_table

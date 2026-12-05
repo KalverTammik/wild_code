@@ -22,7 +22,7 @@ class PropertySelectionActionService:
         on_minimize_ui: Callable[[], None],
         on_flow_finished: Callable[[], None],
     ):
-        ModernMessageDialog.Info_messages_modern(
+        ModernMessageDialog.show_info(
             translate(TranslationKeys.SELECT_PROPERTIES),
             translate(TranslationKeys.SELECT_PROPERTIES_MAP_INSTRUCTION),
         )
@@ -30,46 +30,13 @@ class PropertySelectionActionService:
         def _on_selected(_layer, features):
             try:
                 on_restore_ui()
-
-                feats = list(features or [])
-                if not feats:
-                    ModernMessageDialog.Info_messages_modern(
-                        translate(TranslationKeys.NO_SELECTION),
-                        translate(TranslationKeys.MAP_SELECTION_NONE),
-                    )
-                    return
-
-                rows = PropertyRowBuilder.rows_from_features(feats, log_prefix="PropertyManagementUI")
-                tunnused = PropertyRowBuilder.extract_tunnused(rows, key="cadastral_id")
-
-                action = PropertyPromptHelpers.prompt_backend_action(
-                    parent,
-                    rows,
-                    title=prompt_title,
-                )
-                if not action:
-                    return
-
-                tunnused_u = PropertyRowBuilder.dedupe_values(tunnused)
-
-                if not tunnused_u:
-                    ModernMessageDialog.Warning_messages_modern(
-                        translate(TranslationKeys.MISSING_TUNNUS_TITLE),
-                        translate(TranslationKeys.MISSING_TUNNUS_MESSAGE),
-                    )
-                    return
-
-                result = PropertyActionService.run_action(
-                    action,
-                    tunnused_u,
+                PropertySelectionActionService._run_action_on_selection(
+                    features,
+                    parent=parent,
                     main_layer=main_layer,
-                    module_name=Module.PROPERTY.name,
+                    translate=translate,
+                    prompt_title=prompt_title,
                 )
-
-                if result.ok:
-                    ModernMessageDialog.Info_messages_modern(result.title, result.message)
-                else:
-                    ModernMessageDialog.Warning_messages_modern(result.title, result.message)
             finally:
                 on_flow_finished()
 
@@ -87,7 +54,7 @@ class PropertySelectionActionService:
 
         if not started:
             on_flow_finished()
-            ModernMessageDialog.Warning_messages_modern(
+            ModernMessageDialog.show_warning(
                 translate(TranslationKeys.SELECTION_FAILED_TITLE),
                 translate(TranslationKeys.MAP_SELECTION_START_FAILED),
             )
@@ -95,3 +62,53 @@ class PropertySelectionActionService:
 
         on_minimize_ui()
         return orchestrator
+
+    @staticmethod
+    def _run_action_on_selection(
+        features,
+        *,
+        parent,
+        main_layer,
+        translate: Callable[[str], str],
+        prompt_title: str,
+    ) -> None:
+        """Ask which backend action to run on the selected properties, run it and report the result."""
+        feats = list(features or [])
+        if not feats:
+            ModernMessageDialog.show_info(
+                translate(TranslationKeys.NO_SELECTION),
+                translate(TranslationKeys.MAP_SELECTION_NONE),
+            )
+            return
+
+        rows = PropertyRowBuilder.rows_from_features(feats, log_prefix="PropertyManagementUI")
+        tunnused = PropertyRowBuilder.extract_tunnused(rows, key="cadastral_id")
+
+        action = PropertyPromptHelpers.prompt_backend_action(
+            parent,
+            rows,
+            title=prompt_title,
+        )
+        if not action:
+            return
+
+        tunnused_u = PropertyRowBuilder.dedupe_values(tunnused)
+
+        if not tunnused_u:
+            ModernMessageDialog.show_warning(
+                translate(TranslationKeys.MISSING_TUNNUS_TITLE),
+                translate(TranslationKeys.MISSING_TUNNUS_MESSAGE),
+            )
+            return
+
+        result = PropertyActionService.run_action(
+            action,
+            tunnused_u,
+            main_layer=main_layer,
+            module_name=Module.PROPERTY.name,
+        )
+
+        if result.ok:
+            ModernMessageDialog.show_info(result.title, result.message)
+        else:
+            ModernMessageDialog.show_warning(result.title, result.message)

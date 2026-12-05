@@ -204,7 +204,7 @@ class PropertyArchivePlanMixin:
 
     def _warn_archive_plan_stale(self) -> None:
         self._reset_archive_plan_state()
-        ModernMessageDialog.Warning_messages_modern(
+        ModernMessageDialog.show_warning(
             self.lang_manager.translate(TranslationKeys.PROPERTY_ARCHIVE_PLAN_STALE_TITLE),
             self.lang_manager.translate(TranslationKeys.PROPERTY_ARCHIVE_PLAN_STALE_BODY),
         )
@@ -287,6 +287,18 @@ class PropertyArchivePlanMixin:
             template = self.lang_manager.translate(TranslationKeys.ARCHIVE_MISSING_PROGRESS_START)
             label.setText(template.format(count=len(missing)))
 
+        if not self._archive_missing(missing, backend_allowed, label):
+            return
+
+        # Run once per check cycle.
+        self._missing_from_import = set()
+        self._archive_backend_plan = {}
+        self._archive_map_plan = {}
+        then()
+
+    def _archive_missing(self, missing: list[str], backend_allowed: set[str], label) -> bool:
+        """Carry out the confirmed plan. True only when every part of it went through;
+        otherwise the plan is dropped and the caller must not continue."""
         try:
             main_layer = self._plan_main_layer()
             summary = MainAddPropertiesFlow.archive_missing_from_import(
@@ -295,22 +307,10 @@ class PropertyArchivePlanMixin:
             moved = int(summary.get("moved_map") or 0)
             errors = summary.get("errors") or []
             if label is not None:
-                template = self.lang_manager.translate(TranslationKeys.ARCHIVE_MISSING_PROGRESS_RESULT)
-                errors_suffix = (
-                    self.lang_manager.translate(TranslationKeys.ARCHIVE_MISSING_PROGRESS_ERRORS_SUFFIX)
-                    if errors
-                    else ""
-                )
-                label.setText(
-                    template.format(
-                        archived=archived,
-                        total=len(missing),
-                        moved=moved,
-                        errors_suffix=errors_suffix,
-                    )
-                )
+                self._show_archive_result(label, archived=archived, moved=moved, total=len(missing),
+                                          has_errors=bool(errors))
             if errors:
-                ModernMessageDialog.Warning_messages_modern(
+                ModernMessageDialog.show_warning(
                     self.lang_manager.translate(TranslationKeys.PROPERTY_ARCHIVE_PLAN_PARTIAL_TITLE),
                     self.lang_manager.translate(TranslationKeys.PROPERTY_ARCHIVE_PLAN_PARTIAL_BODY).format(
                         moved=moved,
@@ -319,7 +319,7 @@ class PropertyArchivePlanMixin:
                     ) + "\n\n" + "\n".join(str(error) for error in errors),
                 )
                 self._reset_archive_plan_state()
-                return
+                return False
         except Exception as exc:
             PythonFailLogger.log_exception(
                 exc,
@@ -330,10 +330,21 @@ class PropertyArchivePlanMixin:
                 template = self.lang_manager.translate(TranslationKeys.ARCHIVE_MISSING_PROGRESS_ERROR)
                 label.setText(template.format(count=len(missing)))
             self._reset_archive_plan_state()
-            return
+            return False
+        return True
 
-        # Run once per check cycle.
-        self._missing_from_import = set()
-        self._archive_backend_plan = {}
-        self._archive_map_plan = {}
-        then()
+    def _show_archive_result(self, label, *, archived: int, moved: int, total: int, has_errors: bool) -> None:
+        template = self.lang_manager.translate(TranslationKeys.ARCHIVE_MISSING_PROGRESS_RESULT)
+        errors_suffix = (
+            self.lang_manager.translate(TranslationKeys.ARCHIVE_MISSING_PROGRESS_ERRORS_SUFFIX)
+            if has_errors
+            else ""
+        )
+        label.setText(
+            template.format(
+                archived=archived,
+                total=total,
+                moved=moved,
+                errors_suffix=errors_suffix,
+            )
+        )

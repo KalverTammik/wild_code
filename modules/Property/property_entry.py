@@ -8,7 +8,6 @@ must never import other modules (modules/Settings etc.), or an import cycle appe
 from .dialogs.AddUpdatePropertyDialog import AddPropertyDialog
 from .FlowControllers.property_dialog_phase import PropertyDialogMode
 from .FlowControllers.property_add_flow import MainAddPropertiesFlow
-from .dialogs.delete_property_dialog import DeletePropertyUI
 from .FlowControllers.property_remove_flow import PropertySelectionActionService
 from .FlowControllers.property_shp_import_flow import SHPLayerLoader, SHPLoadResult, SHPLoadStatus
 from .query_coordinator import PropertiesConnectedElementsQueries, PropertyLookupService
@@ -20,7 +19,6 @@ __all__ = [
     "SHPLoadStatus",
     "load_property_layer_from_shp",
     "open_add_property_dialog",
-    "open_remove_by_id_dialog",
     "start_remove_selected_flow",
 ]
 
@@ -34,11 +32,6 @@ def open_add_property_dialog(parent, mode) -> bool:
         return False
     AddPropertyDialog(parent, mode=mode)
     return True
-
-
-def open_remove_by_id_dialog(parent):
-    """Open the emergency delete-by-cadastral-id dialog."""
-    return DeletePropertyUI(parent)
 
 
 def start_remove_selected_flow(**kwargs):

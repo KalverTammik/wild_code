@@ -136,7 +136,6 @@ class LayerIdentityTest(unittest.TestCase):
         deleted = SimpleNamespace(id=Mock(side_effect=RuntimeError("deleted")), source=lambda: "memory://x")
         self.assertEqual(layer_identity(deleted), ("", "memory://x"))
         self.assertEqual(layer_identity(None), ("", ""))
-        self.assertEqual(layer_identity(object()), ("", ""))
 
 
 def _translate(key):

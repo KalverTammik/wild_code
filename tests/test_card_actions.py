@@ -71,7 +71,7 @@ class CardCase(unittest.TestCase):
         self.addCleanup(self.delete_host)
 
         # A real message window would wait for a click that never comes.
-        for name in ("show_info", "show_warning", "show_error", "Warning_messages_modern"):
+        for name in ("show_info", "show_warning", "show_error"):
             patcher = patch.object(ModernMessageDialog, name)
             patcher.start()
             self.addCleanup(patcher.stop)

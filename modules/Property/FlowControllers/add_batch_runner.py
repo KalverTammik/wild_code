@@ -23,7 +23,10 @@ from ....utils.api_error_handling import user_message
 
 
 def apply_reviewed_backend(data, uses, import_date, main_date, *, review=None, source_changed=False):
-    """Recheck existence to avoid duplicates, then apply the reviewed ordinary action."""
+    """Recheck existence to avoid duplicates, then apply the reviewed ordinary action.
+
+    Returns the decision when the user must decide again, else None (Kavitro written or already up to date).
+    """
     lang = LanguageManager()
     tunnus = data['cadastralUnit']['number']
     info = BackendPropertyVerifier.verify_properties_by_cadastral_number(tunnus)
@@ -46,9 +49,10 @@ def apply_reviewed_backend(data, uses, import_date, main_date, *, review=None, s
     if decision['action'] == 'create':
         if not MainAddPropertiesFlow.add_single_property_item(data, uses, raise_on_error=True):
             raise RuntimeError(lang.translate(K.PROPERTY_ADD_WRITE_FAILED))
-        return
+        return None
     if not UpdatePropertyData.update_single_property_item(info['property']['id'], data, uses, raise_on_error=True):
         raise RuntimeError(lang.translate(K.PROPERTY_ADD_WRITE_FAILED))
+    return None
 
 
 def _run_reviewed_backend(data, uses, import_date, main_date, cancel_event, on_wait, review, source_changed):
@@ -183,8 +187,8 @@ class AddBatchRunner(QObject):
             self._worker.finished.connect(self._backend_done)
             self._worker.error.connect(self._backend_failed)
             start_worker(self._worker)
-        except Exception as exc:
-            self._complete_item(str(exc))
+        except Exception as exc:  # batch step boundary: one failed property ends the run with its message
+            self._complete_item(user_message(exc), exc=exc)
 
     @staticmethod
     def _matches(layer, tunnus):
@@ -231,19 +235,22 @@ class AddBatchRunner(QObject):
                     target.rollBack()
                     raise
             self._complete_item()
-        except Exception as exc:
-            self._complete_item(str(exc))
+        except Exception as exc:  # map write boundary (provider edit/commit): errors are not known in advance
+            self._complete_item(user_message(exc), exc=exc)
 
     @pyqtSlot(str)
     def _backend_failed(self, message):
         self._complete_item(user_message(message))
 
-    def _complete_item(self, error=None, *, deferred=False):
+    def _complete_item(self, error=None, *, deferred=False, exc: Exception | None = None):
+        """Count the current property done; `exc` is the caught error, logged with its traceback."""
         self._in_flight = False
         tunnus = self._current['tunnus']
         if error:
             self._errors.append({'tunnus': tunnus, 'message': error})
-            PythonFailLogger.log_exception(RuntimeError(error), module='property', event='checked_property_add_failed', extra={'tunnus': tunnus})
+            PythonFailLogger.log_exception(
+                exc or RuntimeError(error), module='property', event='checked_property_add_failed', extra={'tunnus': tunnus}
+            )
         elif not deferred:
             self._succeeded += 1
             self._applied.append(tunnus)

@@ -1,11 +1,10 @@
-from typing import Any, List, Optional
+from typing import List, Optional
 from qgis.PyQt.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QFrame,
 )
 from ....ui.messages_helper import ModernMessageDialog
 from ....utils.MapTools.MapHelpers import ActiveLayersHelper
-from qgis.PyQt.QtCore import pyqtSignal, Qt
 from qgis.PyQt.QtGui import QFont
 from .property_ui_tools import PropertyUITools
 from .property_tree_widget import PropertyTreeWidget
@@ -25,22 +24,8 @@ class PropertyModule(TokenMixin, QWidget):
     Features a header area with info/tools and a tree view for property-related data.
     """
 
-    QUERY_FILE = "ListFilteredProperties.graphql" #Not active yet
-    USE_TYPE_FILTER = False
-    BATCH_SIZE = 0
-
-
-    # Signal emitted when a property is selected from map
-    property_selected_from_map = pyqtSignal()
-    # Signal emitted when property selection process is completed
-    property_selection_completed = pyqtSignal()
-    def __init__(
-        self,
-        parent: Optional[QWidget] = None,
-        qss_files: Optional[List[str]] = None,
-        **kwargs: Any
-    ) -> None:
-
+    def __init__(self, qss_files: Optional[List[str]] = None) -> None:
+        # qss_files comes from the module registration; ModuleManager reads it there for the retheme engine.
         QWidget.__init__(self)
         TokenMixin.__init__(self)
         self.name = Module.PROPERTY.value
@@ -103,21 +88,6 @@ class PropertyModule(TokenMixin, QWidget):
         self.details_frame = self.property_summary_card.findChild(QFrame, "PropertyDetailsFrame")
         header_layout.addWidget(self.property_summary_card)
 
-        for attr_name in (
-            "lbl_katastritunnus_value",
-            "lbl_kinnistu_value",
-            "lbl_address_value",
-            "lbl_area_value",
-            "lbl_siht1_label",
-            "lbl_siht1_value",
-            "lbl_siht2_label",
-            "lbl_siht2_value",
-            "lbl_siht3_label",
-            "lbl_siht3_value",
-            "lbl_registr_value",
-            "lbl_muudet_value",
-        ):
-            setattr(self, attr_name, getattr(self.property_summary_card, attr_name))
 
         styleExtras.apply_chip_shadow(self.details_frame)
         return header_frame
@@ -127,63 +97,8 @@ class PropertyModule(TokenMixin, QWidget):
         ThemeManager.apply_module_style(self, [QssPaths.PROPERTIES_UI, QssPaths.MODULE_CARD, QssPaths.BUTTONS])
         self.tree_section.retheme()
 
-    def _resolve_window_manager(self):
-        try:
-            host_window = self.window()
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_module_window_resolve_failed",
-            )
-            return None
-        if host_window is None:
-            return None
-        return getattr(host_window, "window_manager", None)
-
-    def _disconnect_window_manager_signals(self) -> None:
-        window_manager = self._resolve_window_manager()
-        if window_manager is None:
-            return
-        try:
-            try:
-                self.property_selected_from_map.disconnect(window_manager._minimize_window)
-            except TypeError:
-                pass
-            self.property_selection_completed.disconnect(window_manager._restore_window)
-        except TypeError:
-            pass
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_module_signal_disconnect_failed",
-            )
-
-    def _connect_window_manager_signals(self) -> None:
-        window_manager = self._resolve_window_manager()
-        if window_manager is None:
-            return
-        self._disconnect_window_manager_signals()
-        try:
-            self.property_selected_from_map.connect(
-                window_manager._minimize_window,
-                type=Qt.ConnectionType.UniqueConnection,
-            )
-            self.property_selection_completed.connect(
-                window_manager._restore_window,
-                type=Qt.ConnectionType.UniqueConnection,
-            )
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_module_signal_connect_failed",
-            )
-
     def activate(self):
         """Called when the module becomes active."""
-        self._connect_window_manager_signals()
         try:
             # Resolve the property layer using the same helper as map selection
             active_layer = ActiveLayersHelper.resolve_main_property_layer(dialogs=ModernMessageDialog)
@@ -199,7 +114,6 @@ class PropertyModule(TokenMixin, QWidget):
 
     def deactivate(self):
         """Called when the module becomes inactive."""
-        self._disconnect_window_manager_signals()
 
     def get_widget(self):
         """Return the module's main QWidget."""

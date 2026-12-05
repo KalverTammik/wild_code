@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from threading import Event
 
 from qgis.PyQt.QtCore import QObject, pyqtSignal, pyqtSlot
@@ -64,125 +65,102 @@ class BackendVerifyWorker(QObject):
 
     @pyqtSlot()
     def run(self) -> None:
-        ok_fresh: list[str] = []
-        missing_backend: list[str] = []
-        archived_only_backend: list[str] = []
-        outdated_backend: list[str] = []
-        errors: list[dict] = []
+        totals = _VerifyTotals()
 
         try:
             with api_request_context(cancel_event=self._cancel, on_wait=self.waiting.emit):
                 for row, tunnus, import_muudet in self._rows:
                     if self._cancel.is_set():
                         break
-
-                    try:
-                        backend_info = BackendPropertyVerifier.verify_properties_by_cadastral_number(tunnus)
-                    except RequestCancelled:
-                        # The row was never checked; it is unfinished, not a failed lookup.
+                    if not self._check_row(row, tunnus, import_muudet, totals):
                         break
-                    except Exception as e:
-                        errors.append({"tunnus": tunnus, "error": user_message(e)})
-                        self.rowResult.emit(
-                            row,
-                            tunnus,
-                            {
-                                "attention": True,
-                                "causes": [K.ATTENTION_CAUSE_BACKEND_LOOKUP_FAILED],
-                                "backend_info": None,
-                            },
-                        )
-                        continue
-
-                    # A response that arrives after stop() belongs to a discarded run.
-                    if self._cancel.is_set():
-                        break
-
-                    if self._mode == self.MODE_LOOKUP:
-                        self.rowResult.emit(
-                            row,
-                            tunnus,
-                            {
-                                "attention": False,
-                                "causes": [],
-                                "backend_info": backend_info if isinstance(backend_info, dict) else None,
-                            },
-                        )
-                        continue
-
-                    # A row that cannot be decided is one row's problem. Reading its
-                    # verdict must not end the run, or the caller never hears `finished`.
-                    try:
-                        decision, attention_causes = self._decide(
-                            tunnus,
-                            import_muudet,
-                            backend_info,
-                            ok_fresh=ok_fresh,
-                            missing_backend=missing_backend,
-                            archived_only_backend=archived_only_backend,
-                            outdated_backend=outdated_backend,
-                        )
-                    except Exception as e:
-                        PythonFailLogger.log_exception(
-                            e,
-                            module="property",
-                            event="backend_verify_decision_failed",
-                            extra={"tunnus": tunnus, "source": self._source},
-                        )
-                        errors.append({"tunnus": tunnus, "error": user_message(e)})
-                        self.rowResult.emit(
-                            row,
-                            tunnus,
-                            {
-                                "attention": True,
-                                "causes": [K.ATTENTION_CAUSE_BACKEND_LOOKUP_FAILED],
-                                "backend_info": backend_info if isinstance(backend_info, dict) else None,
-                            },
-                        )
-                        continue
-
-                    self.rowResult.emit(
-                        row,
-                        tunnus,
-                        {
-                            "attention": bool(attention_causes),
-                            "causes": attention_causes,
-                            "decision": decision,
-                            "backend_info": backend_info if isinstance(backend_info, dict) else None,
-                        },
-                    )
-        except Exception as e:
+        except Exception as e:  # worker thread boundary: an escaping error would leave the run unfinished
             PythonFailLogger.log_exception(
                 e,
                 module="property",
                 event="backend_verify_run_failed",
                 extra={"source": self._source},
             )
-            errors.append({"tunnus": "", "error": user_message(e)})
+            totals.errors.append({"tunnus": "", "error": user_message(e)})
         finally:
-            self.finished.emit(
-                {
-                    "source": self._source,
-                    "ok_fresh": ok_fresh,
-                    "missing_backend": missing_backend,
-                    "archived_only": archived_only_backend,
-                    "outdated_backend": outdated_backend,
-                    "errors": errors,
-                    "stopped": self._cancel.is_set(),
-                }
-            )
+            self.finished.emit(totals.as_result(self._source, stopped=self._cancel.is_set()))
 
-    def _decide(
-        self,
-        tunnus: str,
-        import_muudet,
-        backend_info,
-        *,
-        ok_fresh: list[str],
-        missing_backend: list[str],
-        archived_only_backend: list[str],
-        outdated_backend: list[str],
-    ) -> tuple[dict, list[str]]:
+    def _check_row(self, row: int, tunnus: str, import_muudet, totals: _VerifyTotals) -> bool:
+        """Look up one row and emit its result. False means the run ends here."""
+        try:
+            backend_info = BackendPropertyVerifier.verify_properties_by_cadastral_number(tunnus)
+        except RequestCancelled:
+            # The row was never checked; it is unfinished, not a failed lookup.
+            return False
+        except Exception as e:  # API lookup boundary: the row is marked, the run goes on
+            PythonFailLogger.log_exception(
+                e,
+                module="property",
+                event="backend_verify_lookup_failed",
+                extra={"tunnus": tunnus, "source": self._source},
+            )
+            totals.errors.append({"tunnus": tunnus, "error": user_message(e)})
+            self._emit_lookup_failed(row, tunnus, None)
+            return True
+
+        # A response that arrives after stop() belongs to a discarded run.
+        if self._cancel.is_set():
+            return False
+
+        if self._mode == self.MODE_LOOKUP:
+            self.rowResult.emit(
+                row,
+                tunnus,
+                {
+                    "attention": False,
+                    "causes": [],
+                    "backend_info": backend_info if isinstance(backend_info, dict) else None,
+                },
+            )
+            return True
+
+        self._emit_decision(row, tunnus, import_muudet, backend_info, totals)
+        return True
+
+    def _emit_decision(self, row: int, tunnus: str, import_muudet, backend_info, totals: _VerifyTotals) -> None:
+        # A row that cannot be decided is one row's problem. Reading its
+        # verdict must not end the run, or the caller never hears `finished`.
+        try:
+            decision, attention_causes = self._decide(tunnus, import_muudet, backend_info, totals)
+        except Exception as e:  # import decision boundary: the row is marked, the run goes on
+            PythonFailLogger.log_exception(
+                e,
+                module="property",
+                event="backend_verify_decision_failed",
+                extra={"tunnus": tunnus, "source": self._source},
+            )
+            totals.errors.append({"tunnus": tunnus, "error": user_message(e)})
+            self._emit_lookup_failed(row, tunnus, backend_info if isinstance(backend_info, dict) else None)
+            return
+
+        self.rowResult.emit(
+            row,
+            tunnus,
+            {
+                "attention": bool(attention_causes),
+                "causes": attention_causes,
+                "decision": decision,
+                "backend_info": backend_info if isinstance(backend_info, dict) else None,
+            },
+        )
+
+    def _emit_lookup_failed(self, row: int, tunnus: str, backend_info: dict | None) -> None:
+        self.rowResult.emit(
+            row,
+            tunnus,
+            {
+                "attention": True,
+                "causes": [K.ATTENTION_CAUSE_BACKEND_LOOKUP_FAILED],
+                "backend_info": backend_info,
+            },
+        )
+
+    def _decide(self, tunnus: str, import_muudet, backend_info, totals: _VerifyTotals) -> tuple[dict, list[str]]:
         context = self._import_context_by_tunnus[tunnus]
         decision = classify_property_import(context['data'], import_muudet, context['main_date'],
                                             backend_info or {})
@@ -192,13 +170,35 @@ class BackendVerifyWorker(QObject):
         elif decision['action'] == 'needs_decision':
             attention_causes.append(decision['reason'])
             if backend_info.get('archived_only'):
-                archived_only_backend.append(tunnus)
+                totals.archived_only.append(tunnus)
         elif decision['action'] == 'create':
-            missing_backend.append(tunnus)
+            totals.missing_backend.append(tunnus)
             attention_causes.append(K.ATTENTION_CAUSE_MISSING_BACKEND)
         elif decision['import_newer']:
-            outdated_backend.append(tunnus)
+            totals.outdated_backend.append(tunnus)
             attention_causes.append(K.ATTENTION_CAUSE_IMPORT_NEWER)
         else:
-            ok_fresh.append(tunnus)
+            totals.ok_fresh.append(tunnus)
         return decision, attention_causes
+
+
+@dataclass
+class _VerifyTotals:
+    """The tunnus lists one run collects for its `finished` result."""
+
+    ok_fresh: list[str] = field(default_factory=list)
+    missing_backend: list[str] = field(default_factory=list)
+    archived_only: list[str] = field(default_factory=list)
+    outdated_backend: list[str] = field(default_factory=list)
+    errors: list[dict] = field(default_factory=list)
+
+    def as_result(self, source: str, *, stopped: bool) -> dict:
+        return {
+            "source": source,
+            "ok_fresh": self.ok_fresh,
+            "missing_backend": self.missing_backend,
+            "archived_only": self.archived_only,
+            "outdated_backend": self.outdated_backend,
+            "errors": self.errors,
+            "stopped": stopped,
+        }

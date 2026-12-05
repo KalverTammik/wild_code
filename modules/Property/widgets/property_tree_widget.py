@@ -282,21 +282,27 @@ class ModuleConnectionSection(QFrame):
         root.setContentsMargins(8, 4, 8, 8)
         root.setSpacing(6)
 
+        root.addLayout(self._build_header(module_key, f"{module_name} ({count})"))
+
+        self.body = QWidget(self)
+        self._body_layout = QVBoxLayout(self.body)
+        self._body_layout.setContentsMargins(0, 0, 0, 0)
+        self._body_layout.setSpacing(8)  # room for the glow around each record card
+        self._body_built = False
+
+        root.addWidget(self.body)
+        outer.addWidget(content_frame)
+        self._toggle_body(self.toggle_button.isChecked())
+
+    def _build_header(self, module_key: str, title_text: str) -> QHBoxLayout:
+        """Module icon, title with count, and the toggle button (kept as self.toggle_button)."""
         header_row = QHBoxLayout()
         header_row.setContentsMargins(0, 0, 0, 0)
         header_row.setSpacing(4)
 
-        icon_label = QLabel()
-        icon_label.setFixedSize(24, 24)
+        header_row.addWidget(self._build_icon_label(module_key))
 
-        icon = ModuleIconPaths.get_module_icon(module_key.upper())
-        if icon:
-            pix = self._get_icon_pixmap(icon, 24)
-            if not pix.isNull():
-                icon_label.setPixmap(pix)
-        header_row.addWidget(icon_label)
-
-        title = QLabel(f"{module_name} ({count})")
+        title = QLabel(title_text)
         title_font = QFont()
         title_font.setBold(True)
         title.setFont(title_font)
@@ -312,18 +318,17 @@ class ModuleConnectionSection(QFrame):
         self.toggle_button.setAccessibleName(toggle_text)
         self.toggle_button.toggled.connect(self._toggle_body)
         header_row.addWidget(self.toggle_button)
+        return header_row
 
-        root.addLayout(header_row)
-
-        self.body = QWidget(self)
-        self._body_layout = QVBoxLayout(self.body)
-        self._body_layout.setContentsMargins(0, 0, 0, 0)
-        self._body_layout.setSpacing(8)  # room for the glow around each record card
-        self._body_built = False
-
-        root.addWidget(self.body)
-        outer.addWidget(content_frame)
-        self._toggle_body(self.toggle_button.isChecked())
+    def _build_icon_label(self, module_key: str) -> QLabel:
+        icon_label = QLabel()
+        icon_label.setFixedSize(24, 24)
+        icon = ModuleIconPaths.get_module_icon(module_key.upper())
+        if icon:
+            pix = self._get_icon_pixmap(icon, 24)
+            if not pix.isNull():
+                icon_label.setPixmap(pix)
+        return icon_label
 
     def _toggle_body(self, checked: bool):
         if checked:

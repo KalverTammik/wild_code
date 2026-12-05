@@ -288,6 +288,60 @@ class LoaderClosesProgressWindowTest(unittest.TestCase):
         self.assertIsInstance(kwargs["on_progress"], _ImportProgressWindow)
 
 
+class LoaderBootstrapTest(unittest.TestCase):
+    """load_shp_layer with a GeoPackage bootstrap: a failure removes the new import, a success says so."""
+
+    def _run(self, bootstrap_result):
+        memory = QgsVectorLayer("Point?crs=EPSG:3301", "source_memory", "memory")
+        loader = SHPLayerLoader.__new__(SHPLayerLoader)
+        loader.parent = None
+        loader.target_group = MailablGroupFolders.NEW_PROPERTIES
+        loader.lang_manager = _Lang()
+        loader.engine = Mock()
+        loader.engine.import_shapefile_to_memory_layer.return_value = memory
+        loader.engine.remove_layers.return_value = []
+        loader._get_shp_file_path = Mock(return_value="C:/data/source.shp")
+        loader._choose_bootstrap_path = Mock(return_value=(False, "C:/data/kinnistud.gpkg"))
+        source = Mock()
+        source.isValid.return_value = True
+        with patch.object(flow_module, "QgsVectorLayer", return_value=source), \
+                patch.object(flow_module, "PythonFailLogger"), \
+                patch.object(flow_module, "ModernMessageDialog") as dialogs, \
+                patch.object(flow_module.PropertyLayerBootstrapService, "create_layers",
+                             return_value=bootstrap_result) as create:
+            result = loader.load_shp_layer()
+        create.assert_called_once_with(memory, "C:/data/kinnistud.gpkg")
+        return result, loader, memory, dialogs
+
+    def test_bootstrap_failure_removes_the_new_import_and_reports_it(self):
+        failed = Mock(ok=False, error_code="something_else", details="")
+
+        result, loader, memory, dialogs = self._run(failed)
+
+        self.assertEqual(result.status, SHPLoadStatus.FAILED)
+        self.assertEqual(result.error_title, f"<{TranslationKeys.PROPERTY_BOOTSTRAP_FAILED_TITLE}>")
+        dialogs.show_info.assert_not_called()
+        # Only the new import layer is removed, never the previous one.
+        self.assertEqual(loader.engine.remove_layers.call_count, 1)
+        remove = loader.engine.remove_layers.call_args.args[0]
+        self.assertTrue(remove(memory))
+        self.assertFalse(remove(QgsVectorLayer("Point?crs=EPSG:3301", "other", "memory")))
+
+    def test_bootstrap_success_is_part_of_the_success_message(self):
+        main, archive = Mock(), Mock()
+        main.name.return_value, archive.name.return_value = "Kinnistud", "Arhiiv"
+        created = Mock(ok=True, main_layer=main, archive_layer=archive)
+
+        result, _loader, memory, dialogs = self._run(created)
+
+        self.assertEqual(result.status, SHPLoadStatus.SUCCESS)
+        self.assertTrue(result.bootstrap_created)
+        self.assertIs(result.layer, memory)
+        self.assertTrue(memory.customProperty(flow_module.IMPORT_PROPERTY_TAG))
+        message = dialogs.show_info.call_args.args[1]
+        self.assertIn(f"<{TranslationKeys.PROPERTY_BOOTSTRAP_READY_BODY}>", message)
+
+
 class ShowHelpTest(unittest.TestCase):
     def _opened(self, module_name):
         with patch.object(show_help_module.loadWebpage, "open_webpage") as open_webpage:

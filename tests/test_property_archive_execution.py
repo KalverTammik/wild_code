@@ -75,7 +75,7 @@ class PropertyArchiveExecutionTest(unittest.TestCase):
                 patch.object(flow_module.FeatureActions, 'copy_feature_to_layer', return_value=(True, '')), \
                 patch.object(flow_module.BackendPropertyVerifier, 'verify_properties_by_cadastral_number',
                              return_value={'exists': True, 'active_ids': ['backend-1']}) as verify, \
-                patch.object(UpdatePropertyData, '_archive_a_propertie', side_effect=[True, False, True]) as save:
+                patch.object(UpdatePropertyData, 'archive_property', side_effect=[True, False, True]) as save:
             result = MainAddPropertiesFlow.archive_missing_from_import(['T1', 'T2', 'T3'])
         self.assertEqual(save.call_count, 2)
         self.assertEqual(verify.call_count, 2)
@@ -114,7 +114,7 @@ class PropertyArchiveExecutionTest(unittest.TestCase):
             ) as verify,
             patch.object(
                 flow_module.UpdatePropertyData,
-                "_archive_a_propertie",
+                "archive_property",
                 return_value=True,
             ) as archive_backend,
         ):
@@ -147,7 +147,7 @@ class PropertyArchiveExecutionTest(unittest.TestCase):
 
         with patch.object(
             flow_module.UpdatePropertyData,
-            "_archive_a_propertie",
+            "archive_property",
             return_value=False,
         ):
             with (
@@ -242,7 +242,7 @@ class PropertyArchiveExecutionTest(unittest.TestCase):
             patch.object(flow_module.FeatureActions, "copy_feature_to_layer", return_value=(True, "")),
             patch.object(flow_module.BackendPropertyVerifier, "verify_properties_by_cadastral_number",
                          return_value={"exists": True, "active_ids": ["backend-1"]}),
-            patch.object(flow_module.UpdatePropertyData, "_archive_a_propertie", return_value=True),
+            patch.object(flow_module.UpdatePropertyData, "archive_property", return_value=True),
         ):
             MainAddPropertiesFlow.archive_missing_from_import(["T1"], main_layer=pinned_layer)
 
@@ -315,7 +315,7 @@ class PropertyArchiveExecutionTest(unittest.TestCase):
             ),
             patch.object(UpdatePropertyData, "_update_property_tags") as update_tags,
         ):
-            result = UpdatePropertyData._archive_a_propertie("backend-1", archive_tag="tag-1")
+            result = UpdatePropertyData.archive_property("backend-1", archive_tag="tag-1")
 
         self.assertFalse(result)
         update_tags.assert_not_called()
@@ -332,6 +332,149 @@ class PropertyArchiveExecutionTest(unittest.TestCase):
         summary = LanguageManager().translate(TranslationKeys.PROPERTY_ACTION_ARCHIVE_SUMMARY)
         self.assertIn(summary.format(succeeded=1, skipped=0, failed=1), result.message)
         self.assertIsNotNone(result.error)
+
+
+class EnsureArchiveLayerReadyTest(unittest.TestCase):
+    """The archive layer prompt: use the configured layer, open Settings, or create one in MAIN's GeoPackage."""
+
+    def setUp(self) -> None:
+        self.lm = LanguageManager()
+        self.settings = Mock()
+        self.settings.module_archive_layer_name.return_value = "Arhiiv"
+        self.main = Mock()
+        self.main.dataProvider.return_value.dataSourceUri.return_value = "C:/data/main.gpkg|layername=main"
+        fake_dialog_module = type(sys)("Kavitro_dev.dialog")
+        fake_dialog_module.PluginDialog = Mock(**{"get_instance.return_value": None})
+        dialogs = flow_module.ModernMessageDialog
+        self.patches = {
+            "settings": patch.object(flow_module, "SettingsService", return_value=self.settings),
+            "resolve": patch.object(flow_module.MapHelpers, "resolve_layer", return_value=None),
+            "choice": patch.object(dialogs, "ask_choice_modern"),
+            "text": patch.object(dialogs, "get_text_modern", return_value=("Uus arhiiv", True)),
+            "warning": patch.object(dialogs, "show_warning"),
+            "error": patch.object(dialogs, "show_error"),
+            "create": patch.object(flow_module.ArchiveLayerHandler, "resolve_or_create_archive_layer"),
+            "switch": patch.object(flow_module.ModuleSwitchHelper, "switch_module"),
+            "dialog": patch.dict(sys.modules, {"Kavitro_dev.dialog": fake_dialog_module}),
+        }
+        self.mocks = {name: item.start() for name, item in self.patches.items()}
+        for item in self.patches.values():
+            self.addCleanup(item.stop)
+
+    def choose(self, key) -> None:
+        self.mocks["choice"].return_value = self.lm.translate(key)
+
+    def test_a_configured_valid_layer_is_used_without_asking(self) -> None:
+        archive = _Layer()
+        self.mocks["resolve"].return_value = archive
+
+        self.assertIs(MainAddPropertiesFlow._ensure_archive_layer_ready(self.main), archive)
+        self.mocks["choice"].assert_not_called()
+
+    def test_create_in_gpkg_makes_the_layer_and_remembers_its_name(self) -> None:
+        created = _Layer()
+        self.mocks["create"].return_value = created
+        self.choose(TranslationKeys.CREATE_LOAD_IN_GPKG)
+
+        self.assertIs(MainAddPropertiesFlow._ensure_archive_layer_ready(self.main), created)
+        self.mocks["create"].assert_called_once_with(self.main, "Uus arhiiv")
+        self.settings.module_archive_layer_name.assert_called_with(flow_module.Module.PROPERTY.value, value="Uus arhiiv")
+
+    def test_create_is_refused_when_main_is_not_a_geopackage(self) -> None:
+        self.main.dataProvider.return_value.dataSourceUri.return_value = "C:/data/main.shp"
+        self.choose(TranslationKeys.CREATE_LOAD_IN_GPKG)
+
+        self.assertIsNone(MainAddPropertiesFlow._ensure_archive_layer_ready(self.main))
+        self.mocks["warning"].assert_called_once()
+        self.mocks["create"].assert_not_called()
+
+    def test_an_empty_name_is_refused(self) -> None:
+        self.mocks["text"].return_value = ("  ", True)
+        self.choose(TranslationKeys.CREATE_LOAD_IN_GPKG)
+
+        self.assertIsNone(MainAddPropertiesFlow._ensure_archive_layer_ready(self.main))
+        self.mocks["warning"].assert_called_once()
+        self.mocks["create"].assert_not_called()
+
+    def test_an_invalid_created_layer_is_an_error(self) -> None:
+        self.mocks["create"].return_value = None
+        self.choose(TranslationKeys.CREATE_LOAD_IN_GPKG)
+
+        self.assertIsNone(MainAddPropertiesFlow._ensure_archive_layer_ready(self.main))
+        self.mocks["error"].assert_called_once()
+        self.settings.module_archive_layer_name.assert_called_once_with(flow_module.Module.PROPERTY.value)
+
+    def test_open_settings_switches_module_and_returns_nothing(self) -> None:
+        self.choose(TranslationKeys.OPEN_SETTINGS)
+
+        self.assertIsNone(MainAddPropertiesFlow._ensure_archive_layer_ready(self.main))
+        self.mocks["switch"].assert_called_once()
+        self.mocks["create"].assert_not_called()
+
+
+class BackendArchiveMetadataTest(unittest.TestCase):
+    """archive_property / unarchive_property: status first, then the legacy tag and name marker."""
+
+    def setUp(self) -> None:
+        from Kavitro_dev.utils.TagsEngines import TagsEngines
+
+        self.prefix = TagsEngines.ARHIVEERITUD_NAME_ADDITION + " - "
+        self.tag_name = TagsEngines.ARHIVEERITUD_TAG_NAME
+        names = {
+            "_set_backend_property_status": {"return_value": True},
+            "_update_property_tags": {"return_value": True},
+            "_update_property_street_name": {},
+            "_remove_property_tag": {},
+            "_get_property_tags": {"return_value": [{"name": self.tag_name}]},
+            "_archived_street_name": {"return_value": "Tee 1"},
+        }
+        self.mocks = {}
+        for name, kwargs in names.items():
+            item = patch.object(UpdatePropertyData, name, **kwargs)
+            self.mocks[name] = item.start()
+            self.addCleanup(item.stop)
+        tag_lookup = patch.object(TagsEngines, "get_modules_tag_id_by_name", return_value="tag-9")
+        self.tag_lookup = tag_lookup.start()
+        self.addCleanup(tag_lookup.stop)
+
+    def test_archive_adds_the_tag_and_the_name_marker(self) -> None:
+        self.assertTrue(UpdatePropertyData.archive_property("p1"))
+
+        self.assertEqual(self.mocks["_update_property_tags"].call_args.kwargs["tag_id"], "tag-9")
+        self.assertEqual(self.mocks["_update_property_street_name"].call_args.kwargs["new_name"],
+                         self.prefix + "Tee 1")
+
+    def test_archive_uses_the_recovery_name_when_given(self) -> None:
+        self.assertTrue(UpdatePropertyData.archive_property("p1", archive_tag=5, recovery_name="Vana nimi"))
+
+        self.tag_lookup.assert_not_called()
+        self.assertEqual(self.mocks["_update_property_tags"].call_args.kwargs["tag_id"], "5")
+        self.assertEqual(self.mocks["_update_property_street_name"].call_args.kwargs["new_name"], "Vana nimi")
+
+    def test_unarchive_removes_the_tag_and_the_name_marker(self) -> None:
+        self.mocks["_archived_street_name"].return_value = self.prefix + "Tee 1"
+
+        self.assertTrue(UpdatePropertyData.unarchive_property("p1"))
+
+        self.mocks["_set_backend_property_status"].assert_called_once_with("p1", status_name="ACTIVE")
+        self.assertEqual(self.mocks["_remove_property_tag"].call_args.kwargs["tag_id"], "tag-9")
+        self.assertEqual(self.mocks["_update_property_street_name"].call_args.kwargs["new_name"], "Tee 1")
+
+    def test_unarchive_without_marker_or_tag_only_changes_the_status(self) -> None:
+        self.mocks["_get_property_tags"].side_effect = RuntimeError("tags unavailable")
+
+        with patch.object(flow_module.PythonFailLogger, "log_exception") as logged:
+            self.assertTrue(UpdatePropertyData.unarchive_property("p1"))
+
+        self.mocks["_remove_property_tag"].assert_not_called()
+        self.mocks["_update_property_street_name"].assert_not_called()
+        self.assertEqual(logged.call_args.kwargs["event"], "property_archive_tags_fetch_failed")
+
+    def test_unarchive_fails_when_the_status_is_refused(self) -> None:
+        self.mocks["_set_backend_property_status"].return_value = False
+
+        self.assertFalse(UpdatePropertyData.unarchive_property("p1"))
+        self.mocks["_remove_property_tag"].assert_not_called()
 
 
 class ArchiveSummaryTextTest(unittest.TestCase):
@@ -352,7 +495,7 @@ class ArchiveSummaryTextTest(unittest.TestCase):
             patch.object(flow_module.FeatureActions, "copy_feature_to_layer", return_value=copy),
             patch.object(flow_module.BackendPropertyVerifier, "verify_properties_by_cadastral_number",
                          return_value=backend or {"exists": True, "active_ids": ["backend-1"]}),
-            patch.object(flow_module.UpdatePropertyData, "_archive_a_propertie",
+            patch.object(flow_module.UpdatePropertyData, "archive_property",
                          **(archive_backend or {"return_value": True})),
             patch.object(flow_module.PythonFailLogger, "log") as log,
         ):

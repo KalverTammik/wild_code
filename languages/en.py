@@ -180,9 +180,6 @@ TRANSLATIONS = {
         TranslationKeys.API_REQUEST_TITLE: "Kavitro request",
         TranslationKeys.PROPERTY_BACKEND_PENDING: "Properties not processed in the backend: {tunnused}",
         TranslationKeys.PROPERTY_DELETE_STOPPED: "Deletion stopped at property {tunnus}: {error}\nFurther properties not processed: {pending}\nThe map layer was not deleted. Earlier backend deletions may be complete; check results before continuing.",
-        TranslationKeys.PROPERTY_DELETE_FAILED: "Delete failed",
-        TranslationKeys.PROPERTY_DELETED_TITLE: "Deleted",
-        TranslationKeys.PROPERTY_DELETED_MESSAGE: "Property deleted successfully.",
         TranslationKeys.PROPERTY_MAIN_LAYER_MISSING: "The property main layer is not configured or is missing from the project.",
         TranslationKeys.GEOMETRY_FORM_CANCEL: "Cancel",
         TranslationKeys.ERROR_DETAILS: "Error: {error}",
@@ -340,17 +337,6 @@ TRANSLATIONS = {
         TranslationKeys.SETTINGS_GEOSPATIAL_SWITCH_MANUAL_BODY: "Geospatial mode is turned off and setup continues manually. The Open mapper button disappears from the module cards, and you can choose the base layers yourself again.\n\nNothing is deleted: QGIS layers, the modules' layer choices and data copied with the mapper stay.\n\nThe change is saved when you press Confirm at the bottom of Settings.",
         TranslationKeys.PROPERTY_ADD_NO_IMPORT_LAYER_TOOLTIP: "The project has no property import layer, or it is empty. Add an SHP file first.",
         TranslationKeys.PROPERTY_IMPORT_LAYERS_REPLACED: "The previous import layer was removed from the project: {names}",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_CONFIRM_TITLE: "Confirm deletion",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_CONFIRM_BODY: "This property will be deleted from Kavitro:\n\nID: {id}\nCadastral number: {number}\nAddress: {address}\n\n{map_note}\n\nThe deletion cannot be undone. Delete it?",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_REMOVE: "Its features with this number ({count}) are also removed from the map layers: {layers}.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_NONE: "The map layers have no feature with this number.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_SHARED: "Map layers are not changed: Kavitro has other records with this number, or it could not be checked.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_READ_FAILED: "The property layer could not be read, so it is not clear what would be removed from the map. Nothing was deleted.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_REMOVED: "{count} features were removed from the map layers.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_FAILED: "The property was deleted from Kavitro, but its feature could not be removed from the map layer: {error}",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_DELETE_BUTTON: "Delete",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_NOT_FOUND: "No property with ID {id} was found. Nothing was deleted.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_PREVIEW_FAILED: "The property could not be loaded, so nothing was deleted.\n\n{error}",
         TranslationKeys.PROPERTY_TREE_TOGGLE_TOOLTIP: "Show/hide related records",
         TranslationKeys.TASK_FILES_PDF_PREVIEW_UNAVAILABLE: "This QGIS version cannot show the PDF here (Qt {qt_version}). Use “Open externally” to open the file.",
         TranslationKeys.TASK_FILES_EXTERNAL_DOWNLOADING: "Downloading file: {done} / {total}",
@@ -436,9 +422,6 @@ TRANSLATIONS = {
         TranslationKeys.PROPERTY_ADD_MAP_FAILED: "The backend operation completed, but adding to the main layer failed or the layer is being edited.",
         TranslationKeys.PROPERTY_ADD_LAYER_CHANGED: "The import or main layer changed or is unavailable. Check the property again.",
         TranslationKeys.CLEAR_VALUE: "Clear value",
-        TranslationKeys.PROPERTY_ID_PLACEHOLDER: "Property ID",
-        TranslationKeys.MISSING_PROPERTY_ID_TITLE: "Missing ID",
-        TranslationKeys.MISSING_PROPERTY_ID_BODY: "Please enter a property id.",
         TranslationKeys.PROPERTY_LAYER_FIELD_NOT_FOUND: "Field '{field_name}' not found on the property layer.",
         TranslationKeys.PROPERTY_GENERATE_SEARCH_FIELD: "Create/refresh search field",
         TranslationKeys.PROPERTY_SEARCH_FIELD_MISSING_BODY: "The selected main property layer does not contain the search_field field. Property search and automatic map zoom may not work without it.\n\nOpen Property management and run 'Create/refresh search field'.",
@@ -754,7 +737,6 @@ TRANSLATIONS = {
     ,TranslationKeys.STATUS_GROUP_CLOSED: "CLOSED"
     ,TranslationKeys.STATUS_GROUP_OTHER: "OTHER"
     ,TranslationKeys.ADD_SELECTED: "Add Selected"
-    ,TranslationKeys.DELETE_BY_ID: "Delete by ID"
     ,TranslationKeys.SELECT_FROM_MAP: "Select from map"
     ,TranslationKeys.SELECT_BY_LOCATION_LIST: "Select by location (list)"
     ,TranslationKeys.RESELECT_FROM_MAP: "Reselect from map"

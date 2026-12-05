@@ -31,29 +31,8 @@ class ModernMessageDialog:
         ModernMessageDialog._apply_dialog_theme(dialog)
 
     @staticmethod
-    def Info_messages_modern(title: str, message: str):
-        """Show an information message dialog with modern styling."""
-        dialog = ModernMessageDialog._create_dialog(title, message, IconNames.INFO)
-        dialog.exec()
-
-    @staticmethod
-    def Warning_messages_modern(title: str, message: str, *, with_cancel: bool = False):
-        """Show a warning message dialog with modern styling."""
-        dialog = ModernMessageDialog._create_dialog(
-            title, message, IconNames.WARNING, with_cancel=with_cancel
-        )
-        dialog.exec()
-
-    @staticmethod
-    def Error_messages_modern(title: str, message: str):
-        """Show an error message dialog with modern styling."""
-        dialog = ModernMessageDialog._create_dialog(title, message, IconNames.CRITICAL)
-        dialog.exec()
-
-    # Convenience wrappers for consistency across codebase
-    @staticmethod
     def show_info(title: str, message: str) -> None:
-        ModernMessageDialog.Info_messages_modern(title, message)
+        ModernMessageDialog._create_dialog(title, message, IconNames.INFO).exec()
 
     @staticmethod
     def show_warning(title: str, message: str, *, with_cancel: bool = False, parent: QDialog | None = None) -> bool:
@@ -64,7 +43,7 @@ class ModernMessageDialog:
 
     @staticmethod
     def show_error(title: str, message: str) -> None:
-        ModernMessageDialog.Error_messages_modern(title, message)
+        ModernMessageDialog._create_dialog(title, message, IconNames.CRITICAL).exec()
 
     @staticmethod
     def ask_yes_no(

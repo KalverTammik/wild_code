@@ -181,9 +181,6 @@ TRANSLATIONS = {
         TranslationKeys.API_REQUEST_TITLE: "Kavitro päring",
         TranslationKeys.PROPERTY_BACKEND_PENDING: "Taustasüsteemis töötlemata kinnistud: {tunnused}",
         TranslationKeys.PROPERTY_DELETE_STOPPED: "Kustutamine peatus kinnistul {tunnus}: {error}\nJärgmised kinnistud jäid töötlemata: {pending}\nKaardikihti ei kustutatud. Varasemad taustasüsteemi kustutamised võivad olla lõpetatud; kontrolli enne jätkamist tulemusi.",
-        TranslationKeys.PROPERTY_DELETE_FAILED: "Kustutamine ebaõnnestus",
-        TranslationKeys.PROPERTY_DELETED_TITLE: "Kustutatud",
-        TranslationKeys.PROPERTY_DELETED_MESSAGE: "Kinnistu on kustutatud.",
         TranslationKeys.PROPERTY_MAIN_LAYER_MISSING: "Kinnistute põhikiht on seadistamata või projektist puudu.",
         TranslationKeys.GEOMETRY_FORM_CANCEL: "Katkesta",
         TranslationKeys.ERROR_DETAILS: "Viga: {error}",
@@ -341,17 +338,6 @@ TRANSLATIONS = {
         TranslationKeys.SETTINGS_GEOSPATIAL_SWITCH_MANUAL_BODY: "Geospatiali režiim lülitub välja ja seadistus jätkub käsitsi. Moodulikaartidelt kaob nupp Ava mapper ning baaskihte saad jälle ise valida.\n\nMidagi ei kustutata: QGIS-i kihid, moodulite kihivalikud ja mapperiga kantud andmed jäävad alles.\n\nMuudatus salvestub, kui vajutad seadete all nuppu Kinnita.",
         TranslationKeys.PROPERTY_ADD_NO_IMPORT_LAYER_TOOLTIP: "Projektis pole kinnistute impordikihti või see on tühi. Lisa esmalt SHP-fail.",
         TranslationKeys.PROPERTY_IMPORT_LAYERS_REPLACED: "Eelmine impordikiht eemaldati projektist: {names}",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_CONFIRM_TITLE: "Kinnita kustutamine",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_CONFIRM_BODY: "Kavitrost kustutatakse kinnistu:\n\nID: {id}\nKatastritunnus: {number}\nAadress: {address}\n\n{map_note}\n\nKustutamist ei saa tagasi võtta. Kas kustutada?",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_REMOVE: "Kaardilt eemaldatakse ka selle tunnusega objektid ({count}) kihtidelt: {layers}.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_NONE: "Kaardikihtidel selle tunnusega objekti ei ole.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_SHARED: "Kaardikihte ei muudeta: Kavitros on sama tunnusega veel kirjeid või seda ei saanud kontrollida.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_READ_FAILED: "Kinnistukihti ei saanud lugeda, seega ei saa kontrollida, mida kaardilt eemaldataks. Midagi ei kustutatud.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_REMOVED: "Kaardikihtidelt eemaldati {count} objekti.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_MAP_FAILED: "Kinnistu kustutati Kavitrost, kuid kaardikihilt ei saanud objekti eemaldada: {error}",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_DELETE_BUTTON: "Kustuta",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_NOT_FOUND: "Kinnistut ID-ga {id} ei leitud. Midagi ei kustutatud.",
-        TranslationKeys.PROPERTY_DELETE_BY_ID_PREVIEW_FAILED: "Kinnistu andmeid ei õnnestunud laadida, seega midagi ei kustutatud.\n\n{error}",
         TranslationKeys.PROPERTY_TREE_TOGGLE_TOOLTIP: "Näita/peida seotud kirjed",
         TranslationKeys.TASK_FILES_PDF_PREVIEW_UNAVAILABLE: "Selles QGIS-i versioonis ei saa PDF-faili siin eelvaadata (Qt {qt_version}). Faili avamiseks vajuta „Ava väliselt“.",
         TranslationKeys.TASK_FILES_EXTERNAL_DOWNLOADING: "Laadin faili alla: {done} / {total}",
@@ -437,9 +423,6 @@ TRANSLATIONS = {
         TranslationKeys.PROPERTY_ADD_MAP_FAILED: "Taustasüsteemi toiming lõpetati, kuid põhikihile lisamine ebaõnnestus või kiht on redigeerimisel.",
         TranslationKeys.PROPERTY_ADD_LAYER_CHANGED: "Impordi- või põhikiht on muutunud või pole kättesaadav. Kontrolli kinnistut uuesti.",
         TranslationKeys.CLEAR_VALUE: "Tühjenda väärtus",
-        TranslationKeys.PROPERTY_ID_PLACEHOLDER: "Kinnistu ID",
-        TranslationKeys.MISSING_PROPERTY_ID_TITLE: "ID puudub",
-        TranslationKeys.MISSING_PROPERTY_ID_BODY: "Palun sisesta kinnistu ID.",
         TranslationKeys.PROPERTY_LAYER_FIELD_NOT_FOUND: "Väli '{field_name}' puudub kinnistute kihil.",
         TranslationKeys.PROPERTY_GENERATE_SEARCH_FIELD: "Loo/paranda otsinguväli",
         TranslationKeys.PROPERTY_SEARCH_FIELD_MISSING_BODY: "Valitud kinnistute põhikihil puudub search_field väli. Kinnistu otsing ja automaatne kaardile zoomimine ei pruugi ilma selleta toimida.\n\nAva Kinnistute haldus ja käivita 'Loo/paranda otsinguväli'.",
@@ -722,7 +705,6 @@ TRANSLATIONS = {
     ,TranslationKeys.STATUS_GROUP_CLOSED: "SULETUD"
     ,TranslationKeys.STATUS_GROUP_OTHER: "MUUD"
     ,TranslationKeys.ADD_SELECTED: "Lisa valitud"
-    ,TranslationKeys.DELETE_BY_ID: "Kustuta ID järgi"
     ,TranslationKeys.SELECT_FROM_MAP: "Vali kaardilt"
     ,TranslationKeys.SELECT_BY_LOCATION_LIST: "Vali asukoha järgi (loend)"
     ,TranslationKeys.RESELECT_FROM_MAP: "Vali uuesti kaardilt"

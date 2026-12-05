@@ -67,7 +67,6 @@ class BoardFailureTestCase(unittest.TestCase):
             (ModernMessageDialog, "show_info", {}),
             (ModernMessageDialog, "show_warning", {}),
             (ModernMessageDialog, "show_error", {}),
-            (ModernMessageDialog, "Warning_messages_modern", {}),
             (PythonFailLogger, "log_exception", {}),
             (ProjectBoardStatusRules, "load_not_started_status_ids", {"return_value": set()}),
         ):

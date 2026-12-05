@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 if os.environ.get("QGIS_PREFIX_PATH"):
     sys.path.append(str(Path(os.environ["QGIS_PREFIX_PATH"]) / "python" / "plugins"))
 
-from qgis.PyQt.QtCore import QObject, pyqtSignal
+from qgis.PyQt.QtCore import QObject
 
 from Kavitro_dev.modules.Property.widgets.property_ui_tools import PropertyUITools
 from Kavitro_dev.modules.Settings import settings_ui_controller as controller_module
@@ -62,8 +62,6 @@ class SettingsCloseGuardTest(unittest.TestCase):
 
 
 class _PropertyUiStub(TokenMixin, QObject):
-    property_selected_from_map = pyqtSignal()
-
     def __init__(self) -> None:
         QObject.__init__(self)
         TokenMixin.__init__(self)
@@ -85,14 +83,6 @@ class PropertyToolsTokenTest(unittest.TestCase):
 
         self.ui.mark_deactivated()
         self.assertFalse(self.tools._is_token_active(token))
-
-    def test_named_signal_is_emitted(self) -> None:
-        received = []
-        self.ui.property_selected_from_map.connect(lambda: received.append(True))
-
-        self.tools._emit_ui_signal("property_selected_from_map")
-
-        self.assertEqual(received, [True])
 
 
 if __name__ == "__main__":

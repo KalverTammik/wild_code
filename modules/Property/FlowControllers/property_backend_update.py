@@ -20,7 +20,7 @@ class UpdatePropertyData:
         return response if isinstance(response, dict) else {}
 
     @staticmethod
-    def _update_property_street_name(propertie_id, new_name, module: str = None):
+    def _update_property_street_name(property_id, new_name, module: str = None):
 
         mutation_file =  'UpdateStreetName.graphql'
         module = module or Module.PROPERTY.name
@@ -28,7 +28,7 @@ class UpdatePropertyData:
 
         variables = {
             "input": {
-                "id": propertie_id,
+                "id": property_id,
                 "address": {
                     "street": new_name
                         }
@@ -142,7 +142,7 @@ class UpdatePropertyData:
 
 
     @staticmethod
-    def _archive_a_propertie(item_id: str, archive_tag=None, recovery_name: str = None) -> bool:
+    def archive_property(item_id: str, archive_tag=None, recovery_name: str = None) -> bool:
         # Status is the backend's canonical active/archive state. Do not report a
         # successful archive when this mutation was rejected.
         try:
@@ -160,17 +160,7 @@ class UpdatePropertyData:
             return False
 
         module= Module.PROPERTY.name
-        #tag_name = "Arhiveeritud"
-        tag_name = TagsEngines.ARHIVEERITUD_TAG_NAME
-        tag_id = archive_tag
-        if not tag_id:
-            tag_id = TagsEngines.get_modules_tag_id_by_name(tag_name=tag_name, module=module)
-            if tag_id is None:
-                res = TagsEngines.create_tag(tag_name=tag_name, module=module)
-                if res is not False:
-                    tag_id = res
-        tag_id = str(tag_id) if tag_id is not None else None
-
+        tag_id = UpdatePropertyData._archive_tag_id(archive_tag, module)
         if not tag_id:
             return False
 
@@ -182,25 +172,7 @@ class UpdatePropertyData:
             ):
                 return False
 
-            prefix = TagsEngines.ARHIVEERITUD_NAME_ADDITION + " - "
-            current_name = str(
-                UpdatePropertyData._get_properties_street_name_to_achived(
-                    property_id=item_id
-                )
-                or ""
-            )
-            if recovery_name:
-                new_name = recovery_name
-            elif current_name.startswith(prefix):
-                new_name = current_name
-            else:
-                new_name = prefix + current_name
-
-            UpdatePropertyData._update_property_street_name(
-                propertie_id=item_id,
-                new_name=new_name,
-                module=module,
-            )
+            UpdatePropertyData._mark_street_name_archived(item_id, recovery_name, module)
             return True
         except Exception as exc:
             PythonFailLogger.log_exception(
@@ -211,41 +183,52 @@ class UpdatePropertyData:
             return False
 
     @staticmethod
-    def _unarchive_property_data(item_id: str) -> bool:
+    def _archive_tag_id(archive_tag, module: str) -> str | None:
+        """The given archive tag, else the module's archive tag, created when it does not exist yet."""
+        tag_name = TagsEngines.ARHIVEERITUD_TAG_NAME
+        tag_id = archive_tag
+        if not tag_id:
+            tag_id = TagsEngines.get_modules_tag_id_by_name(tag_name=tag_name, module=module)
+            if tag_id is None:
+                res = TagsEngines.create_tag(tag_name=tag_name, module=module)
+                if res is not False:
+                    tag_id = res
+        return str(tag_id) if tag_id is not None else None
+
+    @staticmethod
+    def _mark_street_name_archived(item_id: str, recovery_name: str | None, module: str) -> None:
+        """Write the legacy archive marker into the street name (or the given recovery name)."""
+        prefix = TagsEngines.ARHIVEERITUD_NAME_ADDITION + " - "
+        current_name = str(
+            UpdatePropertyData._archived_street_name(
+                property_id=item_id
+            )
+            or ""
+        )
+        if recovery_name:
+            new_name = recovery_name
+        elif current_name.startswith(prefix):
+            new_name = current_name
+        else:
+            new_name = prefix + current_name
+
+        UpdatePropertyData._update_property_street_name(
+            property_id=item_id,
+            new_name=new_name,
+            module=module,
+        )
+
+    @staticmethod
+    def unarchive_property(item_id: str) -> bool:
 
         module= Module.PROPERTY.name
         tag_name = TagsEngines.ARHIVEERITUD_TAG_NAME
 
         # Determine current archived state before attempting any changes.
         prefix = (TagsEngines.ARHIVEERITUD_NAME_ADDITION or "") + " - "
-        try:
-            current_name = str(UpdatePropertyData._get_properties_street_name_to_achived(property_id=item_id) or "")
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_archive_name_fetch_failed",
-            )
-            current_name = ""
+        current_name = UpdatePropertyData._street_name_before_unarchive(item_id)
         had_prefix = bool(prefix and current_name.startswith(prefix))
-
-        tag_present = False
-        try:
-            tags = UpdatePropertyData._get_property_tags(property_id=item_id, module=module)
-            wanted = (tag_name or "").strip().lower()
-            for t in tags:
-                name = (t.get("name") or "").strip().lower()
-                if wanted and name == wanted:
-                    tag_present = True
-                    break
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_archive_tags_fetch_failed",
-            )
-            # If tags cannot be fetched, fall back to prefix-only behavior.
-            tag_present = False
+        tag_present = UpdatePropertyData._has_property_tag(item_id, module, tag_name)
 
         # Status is canonical. This also supports older archived records that have
         # no legacy tag or name prefix.
@@ -277,7 +260,7 @@ class UpdatePropertyData:
             if had_prefix:
                 new_name = current_name.replace(prefix, "", 1)
                 UpdatePropertyData._update_property_street_name(
-                    propertie_id=item_id,
+                    property_id=item_id,
                     new_name=new_name,
                     module=module,
                 )
@@ -290,12 +273,44 @@ class UpdatePropertyData:
             )
             return False
 
+    @staticmethod
+    def _street_name_before_unarchive(item_id: str) -> str:
+        """The current street name, or "" when it cannot be read (then no marker is removed)."""
+        try:
+            return str(UpdatePropertyData._archived_street_name(property_id=item_id) or "")
+        except Exception as exc:
+            PythonFailLogger.log_exception(
+                exc,
+                module=Module.PROPERTY.value,
+                event="property_archive_name_fetch_failed",
+            )
+            return ""
+
+    @staticmethod
+    def _has_property_tag(item_id: str, module: str, tag_name: str) -> bool:
+        try:
+            tags = UpdatePropertyData._get_property_tags(property_id=item_id, module=module)
+            wanted = (tag_name or "").strip().lower()
+            for t in tags:
+                name = (t.get("name") or "").strip().lower()
+                if wanted and name == wanted:
+                    return True
+            return False
+        except Exception as exc:
+            PythonFailLogger.log_exception(
+                exc,
+                module=Module.PROPERTY.value,
+                event="property_archive_tags_fetch_failed",
+            )
+            # If tags cannot be fetched, fall back to prefix-only behavior.
+            return False
+
 
 
 
     @staticmethod
-    def _get_properties_street_name_to_achived(property_id) -> bool:
-        #item_id: str, notes_text: str
+    def _archived_street_name(property_id) -> str | None:
+        """The property's current street name in Kavitro, or None when it has none."""
 
         query = """
             query GetPropertyName($id: ID!) {
@@ -312,9 +327,7 @@ class UpdatePropertyData:
         client = APIClient()
         response = client.send_query(query, variables)
         data = UpdatePropertyData._unwrap_gql_data(response)
-        current_name = (((data or {}).get("property") or {}).get("address") or {}).get("street")
-
-        return current_name
+        return (((data or {}).get("property") or {}).get("address") or {}).get("street")
 
 
 

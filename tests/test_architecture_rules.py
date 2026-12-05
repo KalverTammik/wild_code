@@ -56,7 +56,7 @@ ALLOWED_SECTION_LISTS = {
 # Widget calls whose text argument the user reads.
 USER_TEXT_CALLS = {
     "setText", "setToolTip", "setWindowTitle", "setPlaceholderText", "setTitle", "setStatusTip", "setLabelText",
-    "addItem", "addItems", "show_warning", "show_info", "show_error", "Info_messages_modern", "pushMessage",
+    "addItem", "addItems", "show_warning", "show_info", "show_error", "pushMessage",
     "QLabel", "QPushButton", "QCheckBox", "QGroupBox", "QAction", "QRadioButton", "setHeaderLabels",
 }
 # A literal in a user text call that is not a sentence to translate: brand text and the like.

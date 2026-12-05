@@ -51,89 +51,17 @@ class PropertyActionService:
             )
 
         try:
-            if normalized_action == "archive":
-                summary = BackendPropertyActions.archive_properties_by_tunnused(
-                    list(tunnused),
+            if normalized_action in ("archive", "unarchive"):
+                return PropertyActionService._archive_or_unarchive(
+                    lang,
+                    normalized_action,
+                    tunnused,
                     archive_tag_name=archive_tag_name,
                     module_name=module_name,
                 )
-                succeeded = int(summary.get("succeeded") or 0)
-                skipped = int(summary.get("skipped") or 0)
-                failed = int(summary.get("failed") or 0)
-                return PropertyActionResult(
-                    ok=bool(succeeded > 0 and failed == 0),
-                    title=lang.translate(
-                        TranslationKeys.PROPERTY_ACTION_ARCHIVE_TITLE if failed == 0 else TranslationKeys.PROPERTY_ACTION_ARCHIVE_PARTIAL_TITLE
-                    ),
-                    message=(
-                        lang.translate(TranslationKeys.PROPERTY_ACTION_ARCHIVE_SUMMARY).format(succeeded=succeeded, skipped=skipped, failed=failed)
-                        + "\n" + lang.translate(TranslationKeys.PROPERTY_BACKEND_PENDING).format(tunnused=", ".join(summary.get("pending") or []))
-                    ),
-                    action=normalized_action,
-                    error=(f"{failed} backend archive operations failed" if failed else None),
-                )
-
-            if normalized_action == "unarchive":
-                summary = BackendPropertyActions.unarchive_properties_by_tunnused(list(tunnused))
-                succeeded = int(summary.get("succeeded") or 0)
-                skipped = int(summary.get("skipped") or 0)
-                failed = int(summary.get("failed") or 0)
-                return PropertyActionResult(
-                    ok=bool(succeeded > 0 and failed == 0),
-                    title=lang.translate(
-                        TranslationKeys.PROPERTY_ACTION_UNARCHIVE_TITLE if failed == 0 else TranslationKeys.PROPERTY_ACTION_UNARCHIVE_PARTIAL_TITLE
-                    ),
-                    message=(
-                        lang.translate(TranslationKeys.PROPERTY_ACTION_UNARCHIVE_SUMMARY).format(succeeded=succeeded, skipped=skipped, failed=failed)
-                        + "\n" + lang.translate(TranslationKeys.PROPERTY_BACKEND_PENDING).format(tunnused=", ".join(summary.get("pending") or []))
-                    ),
-                    action=normalized_action,
-                    error=(f"{failed} backend unarchive operations failed" if failed else None),
-                )
 
             if normalized_action == "delete":
-                if main_layer is not None and main_layer.isEditable():
-                    message = lang.translate(TranslationKeys.LAYER_ALREADY_EDITING).format(layer=main_layer.name())
-                    return PropertyActionResult(
-                        ok=False,
-                        title=lang.translate(TranslationKeys.PROPERTY_ACTION_FAILED_TITLE),
-                        message=message,
-                        action=normalized_action,
-                        error=message,
-                    )
-                BackendPropertyActions.delete_properties_by_tunnused(list(tunnused))
-                if main_layer is None:
-                    return PropertyActionResult(
-                        ok=True,
-                        title=lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_TITLE),
-                        message=lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_ATTEMPTED).format(count=len(tunnused)),
-                        action=normalized_action,
-                    )
-
-                ok_commit, feature_ids, err = FeatureActions.delete_features_by_field_values(
-                    main_layer,
-                    Katastriyksus.tunnus,
-                    list(tunnused),
-                )
-
-                lines = [
-                    lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_ATTEMPTED).format(count=len(tunnused)),
-                    lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_MATCHED).format(count=len(feature_ids or [])),
-                    lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_DELETED).format(count=len(feature_ids or []) if ok_commit else 0),
-                ]
-                if err:
-                    lines.append(lang.translate(TranslationKeys.ERROR_DETAILS).format(error=err))
-
-                title = lang.translate(
-                    TranslationKeys.PROPERTY_ACTION_DELETE_TITLE if ok_commit else TranslationKeys.PROPERTY_ACTION_DELETE_PARTIAL_TITLE
-                )
-                return PropertyActionResult(
-                    ok=bool(ok_commit),
-                    title=title,
-                    message="\n".join(lines),
-                    action=normalized_action,
-                    error=err,
-                )
+                return PropertyActionService._delete(lang, tunnused, main_layer, action=normalized_action)
 
             return PropertyActionResult(
                 ok=False,
@@ -154,4 +82,92 @@ class PropertyActionService:
                 action=normalized_action,
                 error=str(exc),
             )
+
+    @staticmethod
+    def _archive_or_unarchive(
+        lang,
+        action: str,
+        tunnused: Sequence[str],
+        *,
+        archive_tag_name: str,
+        module_name: str,
+    ) -> PropertyActionResult:
+        """Run the bulk backend archive or unarchive and read its succeeded/skipped/failed/pending summary."""
+        if action == "archive":
+            summary = BackendPropertyActions.archive_properties_by_tunnused(
+                list(tunnused),
+                archive_tag_name=archive_tag_name,
+                module_name=module_name,
+            )
+            title_key = TranslationKeys.PROPERTY_ACTION_ARCHIVE_TITLE
+            partial_title_key = TranslationKeys.PROPERTY_ACTION_ARCHIVE_PARTIAL_TITLE
+            summary_key = TranslationKeys.PROPERTY_ACTION_ARCHIVE_SUMMARY
+            error_text = "backend archive operations failed"
+        else:
+            summary = BackendPropertyActions.unarchive_properties_by_tunnused(list(tunnused))
+            title_key = TranslationKeys.PROPERTY_ACTION_UNARCHIVE_TITLE
+            partial_title_key = TranslationKeys.PROPERTY_ACTION_UNARCHIVE_PARTIAL_TITLE
+            summary_key = TranslationKeys.PROPERTY_ACTION_UNARCHIVE_SUMMARY
+            error_text = "backend unarchive operations failed"
+
+        succeeded = int(summary.get("succeeded") or 0)
+        skipped = int(summary.get("skipped") or 0)
+        failed = int(summary.get("failed") or 0)
+        return PropertyActionResult(
+            ok=bool(succeeded > 0 and failed == 0),
+            title=lang.translate(title_key if failed == 0 else partial_title_key),
+            message=(
+                lang.translate(summary_key).format(succeeded=succeeded, skipped=skipped, failed=failed)
+                + "\n" + lang.translate(TranslationKeys.PROPERTY_BACKEND_PENDING).format(tunnused=", ".join(summary.get("pending") or []))
+            ),
+            action=action,
+            error=(f"{failed} {error_text}" if failed else None),
+        )
+
+    @staticmethod
+    def _delete(lang, tunnused: Sequence[str], main_layer, *, action: str) -> PropertyActionResult:
+        """Delete the backend records, then the MAIN features of the same tunnus values."""
+        # A user's open edit buffer is never committed or rolled back on their behalf.
+        if main_layer is not None and main_layer.isEditable():
+            message = lang.translate(TranslationKeys.LAYER_ALREADY_EDITING).format(layer=main_layer.name())
+            return PropertyActionResult(
+                ok=False,
+                title=lang.translate(TranslationKeys.PROPERTY_ACTION_FAILED_TITLE),
+                message=message,
+                action=action,
+                error=message,
+            )
+        BackendPropertyActions.delete_properties_by_tunnused(list(tunnused))
+        if main_layer is None:
+            return PropertyActionResult(
+                ok=True,
+                title=lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_TITLE),
+                message=lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_ATTEMPTED).format(count=len(tunnused)),
+                action=action,
+            )
+
+        ok_commit, feature_ids, err = FeatureActions.delete_features_by_field_values(
+            main_layer,
+            Katastriyksus.tunnus,
+            list(tunnused),
+        )
+
+        lines = [
+            lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_ATTEMPTED).format(count=len(tunnused)),
+            lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_MATCHED).format(count=len(feature_ids or [])),
+            lang.translate(TranslationKeys.PROPERTY_ACTION_DELETE_DELETED).format(count=len(feature_ids or []) if ok_commit else 0),
+        ]
+        if err:
+            lines.append(lang.translate(TranslationKeys.ERROR_DETAILS).format(error=err))
+
+        title = lang.translate(
+            TranslationKeys.PROPERTY_ACTION_DELETE_TITLE if ok_commit else TranslationKeys.PROPERTY_ACTION_DELETE_PARTIAL_TITLE
+        )
+        return PropertyActionResult(
+            ok=bool(ok_commit),
+            title=title,
+            message="\n".join(lines),
+            action=action,
+            error=err,
+        )
 

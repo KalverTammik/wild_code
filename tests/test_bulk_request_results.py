@@ -40,7 +40,7 @@ class BulkRequestResultsTest(unittest.TestCase):
         success.assert_not_called()
 
     def test_archive_and_restore_stop_on_failed_item_and_report_pending(self):
-        for action, helper in (('archive', '_archive_a_propertie'), ('unarchive', '_unarchive_property_data')):
+        for action, helper in (('archive', 'archive_property'), ('unarchive', 'unarchive_property')):
             with self.subTest(action=action), \
                     patch.object(backend.TagsHelpers, 'check_if_tag_exists', return_value='tag'), \
                     patch.object(backend.BackendPropertyVerifier, 'verify_properties_by_cadastral_number',
@@ -57,7 +57,7 @@ class BulkRequestResultsTest(unittest.TestCase):
     def test_uncertain_backend_delete_never_deletes_map_features_or_next_property(self):
         with patch.object(backend.BackendPropertyVerifier, 'verify_properties_by_cadastral_number',
                           return_value={'exists': True, 'active_count': 1, 'property': {'id': 'id'}}), \
-                patch.object(backend.deleteProperty, 'delete_single_item', side_effect=[(True, ''), (False, 'Unconfirmed'), (True, '')]) as delete, \
+                patch.object(backend.PropertyDeletion, 'delete_single_item', side_effect=[(True, ''), (False, 'Unconfirmed'), (True, '')]) as delete, \
                 patch.object(actions.FeatureActions, 'delete_features_by_field_values') as delete_map, \
                 patch.object(actions.PythonFailLogger, 'log_exception'):
             result = actions.PropertyActionService.run_action('delete', ['T1', 'T2', 'T3'], main_layer=Mock(**{'isEditable.return_value': False}))
@@ -71,10 +71,10 @@ class BulkRequestResultsTest(unittest.TestCase):
         for data, succeeds in (({'id': 'id'}, True), ({}, False), ({'id': 'other'}, False)):
             with self.subTest(data=data), patch.object(deletion.APIClient, 'send_query', return_value={
                     'success': True, 'raw': {'data': {'deleteProperty': data}}}):
-                ok, message = deletion.deleteProperty.delete_single_item('id')
+                ok, message = deletion.PropertyDeletion.delete_single_item('id')
             self.assertEqual(ok, succeeds)
         with patch.object(deletion.APIClient, 'send_query', side_effect=RequestCancelled()):
-            ok, message = deletion.deleteProperty.delete_single_item('id')
+            ok, message = deletion.PropertyDeletion.delete_single_item('id')
         self.assertFalse(ok)
         self.assertTrue(message)
 

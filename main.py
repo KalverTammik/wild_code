@@ -99,7 +99,7 @@ class WildCodePlugin:
         if project.fileName() == '':
             heading = LanguageManager.translate_static(TranslationKeys.NO_PROJECT_LOADED_TITLE)
             text = LanguageManager.translate_static(TranslationKeys.NO_PROJECT_LOADED_MESSAGE)
-            ModernMessageDialog.Warning_messages_modern(heading, text)
+            ModernMessageDialog.show_warning(heading, text)
             return
 
         SwitchLogger.start_session()

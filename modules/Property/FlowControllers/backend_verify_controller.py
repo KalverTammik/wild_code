@@ -84,10 +84,10 @@ class BackendVerifyController(QObject):
         # delivered on this (GUI) thread. Signals are passed by name and read only after
         # the guard: reading a signal of an already deleted controller raises.
         worker.rowResult.connect(
-            lambda row, tunnus, result, w=worker: self._forward(w, "rowResult", row, tunnus, result)
+            lambda row, tunnus, result, w=worker: self._on_row_result(w, row, tunnus, result)
         )
         worker.waiting.connect(
-            lambda seconds, reason, w=worker: self._forward(w, "waiting", seconds, reason)
+            lambda seconds, reason, w=worker: self._on_waiting(w, seconds, reason)
         )
         worker.finished.connect(lambda summary, w=worker: self._on_worker_finished(w, summary))
 
@@ -97,9 +97,14 @@ class BackendVerifyController(QObject):
     def _is_current(self, worker: BackendVerifyWorker) -> bool:
         return not sip.isdeleted(self) and worker is self._worker
 
-    def _forward(self, worker: BackendVerifyWorker, signal_name: str, *args) -> None:
+    # The worker's signals are passed on only while that worker is the current run.
+    def _on_row_result(self, worker: BackendVerifyWorker, row, tunnus, result) -> None:
         if self._is_current(worker):
-            getattr(self, signal_name).emit(*args)
+            self.rowResult.emit(row, tunnus, result)
+
+    def _on_waiting(self, worker: BackendVerifyWorker, seconds, reason) -> None:
+        if self._is_current(worker):
+            self.waiting.emit(seconds, reason)
 
     def _on_worker_finished(self, worker: BackendVerifyWorker, summary: dict) -> None:
         if not self._is_current(worker):

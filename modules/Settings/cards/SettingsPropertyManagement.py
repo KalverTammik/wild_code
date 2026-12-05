@@ -16,7 +16,6 @@ from ....modules.Property.property_entry import (
     SHPLoadStatus,
     load_property_layer_from_shp,
     open_add_property_dialog,
-    open_remove_by_id_dialog,
     start_remove_selected_flow,
 )
 from ....widgets.ProgressDialogModern import ProgressDialogModern
@@ -90,11 +89,6 @@ class PropertyManagementUI(SettingsBaseCard):
             cw,
         )
 
-        # Emergency option: delete by backend ID.
-        self.btn_remove_property_by_id = QPushButton(
-            self.lang_manager.translate(TranslationKeys.DELETE_BY_ID),
-            cw,
-        )
         self.btn_generate_search_field = QPushButton(
             self.lang_manager.translate(TranslationKeys.PROPERTY_GENERATE_SEARCH_FIELD),
             cw,
@@ -104,21 +98,18 @@ class PropertyManagementUI(SettingsBaseCard):
         self.btn_add_shp.clicked.connect(self._handle_file_import)
         self.btn_add_property.clicked.connect(self._on_add_property_clicked)
         self.btn_remove_property.clicked.connect(self._on_remove_property_clicked)
-        self.btn_remove_property_by_id.clicked.connect(self._on_remove_property_by_id_clicked)
         self.btn_generate_search_field.clicked.connect(self._on_generate_search_field_clicked)
 
         self.btn_open_maa_amet.setObjectName("ConfirmButton")
         self.btn_add_shp.setObjectName("ConfirmButton")
         self.btn_add_property.setObjectName("ConfirmButton")
         self.btn_remove_property.setObjectName("ConfirmButton")
-        self.btn_remove_property_by_id.setObjectName("ConfirmButton")
         self.btn_generate_search_field.setObjectName("ConfirmButton")
 
         self.btn_open_maa_amet.setProperty("variant", ButtonVariant.WARNING)
         self.btn_add_shp.setProperty("variant", ButtonVariant.PRIMARY)
         self.btn_add_property.setProperty("variant", ButtonVariant.SUCCESS)
         self.btn_remove_property.setProperty("variant", ButtonVariant.DANGER)
-        self.btn_remove_property_by_id.setProperty("variant", ButtonVariant.DANGER)
         self.btn_generate_search_field.setProperty("variant", ButtonVariant.WARNING)
 
 
@@ -126,7 +117,6 @@ class PropertyManagementUI(SettingsBaseCard):
         btn_row.addWidget(self.btn_add_shp)
         btn_row.addWidget(self.btn_add_property)
         btn_row.addWidget(self.btn_remove_property)
-        btn_row.addWidget(self.btn_remove_property_by_id)
         btn_row.addWidget(self.btn_generate_search_field)
         btn_row.addStretch(1)
 
@@ -236,17 +226,6 @@ class PropertyManagementUI(SettingsBaseCard):
         self._delete_selection_controller = None
         self._invalidate_shp_feature_cache()
         self._restore_plugin_window()
-
-    def _on_remove_property_by_id_clicked(self):
-        """Emergency delete-by-id dialog (legacy)."""
-        try:
-            open_remove_by_id_dialog(self)
-        except Exception as exc:  # button callback: nothing may escape
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.SETTINGS.value,
-                event="settings_property_delete_by_id_failed",
-            )
 
     def _on_add_property_clicked(self):
         """Handle Add property button click"""
@@ -393,27 +372,6 @@ class PropertyManagementUI(SettingsBaseCard):
         # Primary delete depends on MAIN layer.
         self.btn_remove_property.setEnabled(rem_en)
         self._update_search_field_button_state(main_layer=main_layer)
-
-        # Emergency delete-by-id should stay available.
-        self._best_effort_ui_call(
-            self.btn_remove_property_by_id.setEnabled,
-            True,
-            event="settings_property_set_emergency_button_failed",
-        )
-
-    @staticmethod
-    def _best_effort_ui_call(func, *args, event: str, **kwargs) -> bool:
-        """Best-effort Qt widget call: logs a deleted widget and returns explicit success/failure."""
-        try:
-            func(*args, **kwargs)
-            return True
-        except RuntimeError as exc:  # the widget was already deleted
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.SETTINGS.value,
-                event=event,
-            )
-            return False
 
     def _get_shp_feature_count_cached(self, shp_layer) -> int:
         if shp_layer is None:

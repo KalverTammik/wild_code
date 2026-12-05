@@ -132,17 +132,8 @@ class SHPLayerLoader:
         if bootstrap_cancelled:
             return SHPLoadResult(SHPLoadStatus.CANCELLED)
 
-        progress_window = _ImportProgressWindow(self.parent, self.lang_manager)
-        try:
-            memory_layer = self.engine.import_shapefile_to_memory_layer(
-                shp_layer=shp_layer,
-                layer_name=layer_name,
-                group_name=self.target_group,
-                on_progress=progress_window,
-            )
-        finally:
-            progress_window.close()
-        if progress_window.cancelled:
+        memory_layer, cancelled = self._import_to_memory_layer(shp_layer, layer_name)
+        if cancelled:
             return SHPLoadResult(SHPLoadStatus.CANCELLED)
         PythonFailLogger.log(
             "shp_loader_import_result",
@@ -163,6 +154,10 @@ class SHPLayerLoader:
                 error_message=self.lang_manager.translate(TranslationKeys.SHAPEFILE_LOAD_FAILED_MESSAGE),
             )
 
+        return self._finish_import(memory_layer, layer_name, bootstrap_path)
+
+    def _finish_import(self, memory_layer: QgsVectorLayer, layer_name: str, bootstrap_path: str) -> SHPLoadResult:
+        """Tag and style the new import layer, create the GeoPackage layers when asked, then replace the old import."""
         memory_layer.setCustomProperty(IMPORT_PROPERTY_TAG, "true")
         if memory_layer.isEditable():
             memory_layer.commitChanges()
@@ -175,15 +170,7 @@ class SHPLayerLoader:
                 bootstrap_path,
             )
             if not bootstrap_result.ok:
-                doomed = memory_layer.id()
-                self.engine.remove_layers(lambda layer: layer.id() == doomed)
-                return SHPLoadResult(
-                    SHPLoadStatus.FAILED,
-                    error_title=self.lang_manager.translate(
-                        TranslationKeys.PROPERTY_BOOTSTRAP_FAILED_TITLE
-                    ),
-                    error_message=self._bootstrap_error_message(bootstrap_result),
-                )
+                return self._discard_after_bootstrap_failure(memory_layer, bootstrap_result)
 
         # Only now that the new import is complete does it replace the old one: a cancelled
         # or failed import leaves the previous import layer in use.
@@ -196,6 +183,42 @@ class SHPLayerLoader:
             extra={"layer": memory_layer.name(), "feature_count": feature_count},
         )
 
+        ModernMessageDialog.show_info(
+            self.lang_manager.translate(TranslationKeys.SHAPEFILE_LOADED_SUCCESSFULLY),
+            self._success_message(layer_name, feature_count, replaced_names, bootstrap_result, bootstrap_path),
+        )
+        return SHPLoadResult(
+            SHPLoadStatus.SUCCESS,
+            layer=memory_layer,
+            bootstrap_created=bootstrap_result is not None,
+        )
+
+    def _import_to_memory_layer(self, shp_layer, layer_name: str) -> tuple[Optional[QgsVectorLayer], bool]:
+        """Copy the Shapefile into a memory layer behind a progress window; returns (layer, cancelled)."""
+        progress_window = _ImportProgressWindow(self.parent, self.lang_manager)
+        try:
+            memory_layer = self.engine.import_shapefile_to_memory_layer(
+                shp_layer=shp_layer,
+                layer_name=layer_name,
+                group_name=self.target_group,
+                on_progress=progress_window,
+            )
+        finally:
+            progress_window.close()
+        return memory_layer, progress_window.cancelled
+
+    def _discard_after_bootstrap_failure(self, memory_layer, bootstrap_result) -> SHPLoadResult:
+        doomed = memory_layer.id()
+        self.engine.remove_layers(lambda layer: layer.id() == doomed)
+        return SHPLoadResult(
+            SHPLoadStatus.FAILED,
+            error_title=self.lang_manager.translate(
+                TranslationKeys.PROPERTY_BOOTSTRAP_FAILED_TITLE
+            ),
+            error_message=self._bootstrap_error_message(bootstrap_result),
+        )
+
+    def _success_message(self, layer_name, feature_count, replaced_names, bootstrap_result, bootstrap_path) -> str:
         if feature_count > 0:
             message = self.lang_manager.translate(
                 TranslationKeys.SHAPEFILE_LOADED_WITH_DATA_MESSAGE
@@ -224,16 +247,7 @@ class SHPLayerLoader:
                     path=bootstrap_path,
                 ),
             )
-
-        ModernMessageDialog.show_info(
-            self.lang_manager.translate(TranslationKeys.SHAPEFILE_LOADED_SUCCESSFULLY),
-            message,
-        )
-        return SHPLoadResult(
-            SHPLoadStatus.SUCCESS,
-            layer=memory_layer,
-            bootstrap_created=bootstrap_result is not None,
-        )
+        return message
 
     def _choose_bootstrap_path(self, shp_path: str) -> tuple[bool, str]:
         if ActiveLayersHelper.resolve_main_property_layer(dialogs=None) is not None:

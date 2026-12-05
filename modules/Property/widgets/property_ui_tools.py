@@ -19,6 +19,7 @@ from ....constants.module_names import Module
 from ....python.workers import FunctionWorker, start_worker
 from ....Logs.python_fail_logger import PythonFailLogger
 from ....ui.window_state.DialogCoordinator import get_dialog_coordinator
+from ....ui.window_state.dialog_helpers import DialogHelpers
 from qgis.utils import iface
 
 
@@ -47,20 +48,14 @@ class PropertyUITools:
     def _get_active_ui(self):
         return self.property_ui if is_usable(self.property_ui) else None
 
-    def _emit_ui_signal(self, signal_name: str):
-        ui = self._get_active_ui()
-        if not ui:
-            return
-        signal = getattr(ui, signal_name)
-        try:
-            signal.emit()
-        except RuntimeError as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.PROPERTY.value,
-                event="property_signal_emit_failed",
-                extra={"signal": signal_name},
-            )
+    @staticmethod
+    def _minimize_for_map_pick(ui) -> None:
+        """The plugin window steps aside while the user picks a property on the map, as in the other modules."""
+        DialogHelpers.enter_map_selection_mode(iface_obj=iface, parent_window=ui.window())
+
+    @staticmethod
+    def _restore_after_map_pick(ui) -> None:
+        DialogHelpers.exit_map_selection_mode(iface_obj=iface, parent_window=ui.window(), bring_front=False)
 
     def _current_token(self) -> int | None:
         ui = self._get_active_ui()
@@ -102,7 +97,7 @@ class PropertyUITools:
             on_abandoned=self._handle_property_selection_abandoned,
         )
         if started:
-            self._emit_ui_signal("property_selected_from_map")
+            self._minimize_for_map_pick(ui)
 
 
     def _handle_property_selection_abandoned(self) -> None:
@@ -110,7 +105,7 @@ class PropertyUITools:
         ui = self._get_active_ui()
         if not ui:
             return
-        self._emit_ui_signal("property_selection_completed")
+        self._restore_after_map_pick(ui)
         self.bring_dialog_to_front(ui)
 
     def _handle_property_layer_selection(self, active_layer, _features):
@@ -122,7 +117,7 @@ class PropertyUITools:
         try:
             self.update_property_display(active_layer)
         finally:
-            self._emit_ui_signal("property_selection_completed")
+            self._restore_after_map_pick(ui)
             self.bring_dialog_to_front(ui)
 
     @staticmethod
@@ -148,6 +143,7 @@ class PropertyUITools:
         ui = self._get_active_ui()
         if not ui:
             return
+        card = ui.property_summary_card
 
         if not is_usable_layer(active_layer):
             PythonFailLogger.log(
@@ -161,92 +157,8 @@ class PropertyUITools:
         if not features:
             return  # No selection
         feature = features[0]  # Use the first (and assumed only) selected feature
-        cadastral_value = None
         try:
-            # Update katastritunnus label
-            katastritunnus = feature.attribute(Katastriyksus.tunnus)
-            if self._is_not_null(katastritunnus):
-                cadastral_value = str(katastritunnus)
-            ui.lbl_katastritunnus_value.setText(
-                format_field(Katastriyksus.tunnus, katastritunnus)
-            )
-
-            # Update address label
-            l_address = feature.attribute(Katastriyksus.l_aadress)
-            ay_name = feature.attribute(Katastriyksus.ay_nimi)
-            mk_name = feature.attribute(Katastriyksus.mk_nimi)
-            address_parts = []
-            if self._is_not_null(l_address):
-                address_parts.append(str(l_address))
-            if self._is_not_null(ay_name):
-                address_parts.append(str(ay_name))
-            if self._is_not_null(mk_name):
-                address_parts.append(str(mk_name))
-            address = ", ".join(address_parts) if address_parts else "..."
-            ui.lbl_address_value.setText(address)
-
-            # Update area label
-            area = feature.attribute(Katastriyksus.pindala)
-            ui.lbl_area_value.setText(
-                format_field(Katastriyksus.pindala, area)
-            )
-
-            # Update sihtotstarve labels (3 separate labels, hide if NULL)
-            siht1 = feature.attribute(Katastriyksus.siht1)
-            siht2 = feature.attribute(Katastriyksus.siht2)
-            siht3 = feature.attribute(Katastriyksus.siht3)
-            so_prts1 = feature.attribute(Katastriyksus.so_prts1)
-            so_prts2 = feature.attribute(Katastriyksus.so_prts2)
-            so_prts3 = feature.attribute(Katastriyksus.so_prts3)
-
-            # Siht 1
-            self._update_siht_label(
-                ui.lbl_siht1_label,
-                ui.lbl_siht1_value,
-                Katastriyksus.siht1,
-                siht1,
-                Katastriyksus.so_prts1,
-                so_prts1,
-            )
-
-            # Siht 2
-            self._update_siht_label(
-                ui.lbl_siht2_label,
-                ui.lbl_siht2_value,
-                Katastriyksus.siht2,
-                siht2,
-                Katastriyksus.so_prts2,
-                so_prts2,
-            )
-
-            # Siht 3
-            self._update_siht_label(
-                ui.lbl_siht3_label,
-                ui.lbl_siht3_value,
-                Katastriyksus.siht3,
-                siht3,
-                Katastriyksus.so_prts3,
-                so_prts3,
-            )
-
-            # Update registr (registration date)
-            registr = feature.attribute(Katastriyksus.registr)
-            ui.lbl_registr_value.setText(
-                format_field(Katastriyksus.registr, registr)
-            )
-
-            # Update muudet (modification date)
-            muudet = feature.attribute(Katastriyksus.muudet)
-            ui.lbl_muudet_value.setText(
-                format_field(Katastriyksus.muudet, muudet)
-            )
-
-            # Update kinnistu (property registry number)
-            kinnistu = feature.attribute(Katastriyksus.kinnistu)
-            ui.lbl_kinnistu_value.setText(
-                format_field(Katastriyksus.kinnistu, kinnistu)
-            )
-
+            cadastral_value = self._fill_summary_card(card, feature)
         except Exception as e:
             PythonFailLogger.log_exception(
                 e,
@@ -256,6 +168,50 @@ class PropertyUITools:
             return
         if trigger_connections:
             self._load_property_connections(cadastral_value)
+
+    def _fill_summary_card(self, card, feature) -> Optional[str]:
+        """Write the feature's cadastral data into the summary card; returns its tunnus, if any."""
+        katastritunnus = feature.attribute(Katastriyksus.tunnus)
+        cadastral_value = str(katastritunnus) if self._is_not_null(katastritunnus) else None
+        card.lbl_katastritunnus_value.setText(format_field(Katastriyksus.tunnus, katastritunnus))
+
+        card.lbl_address_value.setText(self._address_text(feature))
+
+        card.lbl_area_value.setText(
+            format_field(Katastriyksus.pindala, feature.attribute(Katastriyksus.pindala)))
+
+        # Sihtotstarve: 3 separate labels, each hidden when its value is NULL.
+        siht_fields = (Katastriyksus.siht1, Katastriyksus.siht2, Katastriyksus.siht3)
+        share_fields = (Katastriyksus.so_prts1, Katastriyksus.so_prts2, Katastriyksus.so_prts3)
+        siht_values = [feature.attribute(field) for field in siht_fields]
+        share_values = [feature.attribute(field) for field in share_fields]
+        siht_widgets = (
+            (card.lbl_siht1_label, card.lbl_siht1_value),
+            (card.lbl_siht2_label, card.lbl_siht2_value),
+            (card.lbl_siht3_label, card.lbl_siht3_value),
+        )
+        for (label_widget, value_widget), siht_field, siht_value, share_field, share_value in zip(
+                siht_widgets, siht_fields, siht_values, share_fields, share_values):
+            self._update_siht_label(label_widget, value_widget, siht_field, siht_value, share_field, share_value)
+
+        # Registration date, modification date and property registry number.
+        for field, value_widget in (
+                (Katastriyksus.registr, card.lbl_registr_value),
+                (Katastriyksus.muudet, card.lbl_muudet_value),
+                (Katastriyksus.kinnistu, card.lbl_kinnistu_value)):
+            value_widget.setText(format_field(field, feature.attribute(field)))
+
+        return cadastral_value
+
+    def _address_text(self, feature) -> str:
+        parts = [
+            str(value)
+            for value in (feature.attribute(Katastriyksus.l_aadress),
+                          feature.attribute(Katastriyksus.ay_nimi),
+                          feature.attribute(Katastriyksus.mk_nimi))
+            if self._is_not_null(value)
+        ]
+        return ", ".join(parts) if parts else "..."
 
     @staticmethod
     def _is_not_null(value):
@@ -440,33 +396,34 @@ class PropertyUITools:
         ui = self._get_active_ui()
         if not ui:
             return
+        card = ui.property_summary_card
         try:
             if not all(
                 is_usable(widget)
                 for widget in (
-                    ui.lbl_katastritunnus_value,
-                    ui.lbl_kinnistu_value,
-                    ui.lbl_address_value,
-                    ui.lbl_area_value,
-                    ui.lbl_siht1_value,
-                    ui.lbl_siht2_value,
-                    ui.lbl_siht3_value,
-                    ui.lbl_registr_value,
-                    ui.lbl_muudet_value,
+                    card.lbl_katastritunnus_value,
+                    card.lbl_kinnistu_value,
+                    card.lbl_address_value,
+                    card.lbl_area_value,
+                    card.lbl_siht1_value,
+                    card.lbl_siht2_value,
+                    card.lbl_siht3_value,
+                    card.lbl_registr_value,
+                    card.lbl_muudet_value,
                 )
             ):
                 return
-            ui.lbl_katastritunnus_value.setText(
+            card.lbl_katastritunnus_value.setText(
                 self._t(TranslationKeys.PROPERTY_NOT_FOUND_ON_LAYER)
             )
-            ui.lbl_kinnistu_value.setText("—")
-            ui.lbl_address_value.setText("—")
-            ui.lbl_area_value.setText("—")
-            ui.lbl_siht1_value.setText("—")
-            ui.lbl_siht2_value.setText("—")
-            ui.lbl_siht3_value.setText("—")
-            ui.lbl_registr_value.setText("—")
-            ui.lbl_muudet_value.setText("—")
+            card.lbl_kinnistu_value.setText("—")
+            card.lbl_address_value.setText("—")
+            card.lbl_area_value.setText("—")
+            card.lbl_siht1_value.setText("—")
+            card.lbl_siht2_value.setText("—")
+            card.lbl_siht3_value.setText("—")
+            card.lbl_registr_value.setText("—")
+            card.lbl_muudet_value.setText("—")
         except Exception as exc:
             PythonFailLogger.log_exception(
                 exc,

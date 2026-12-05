@@ -35,7 +35,16 @@ class PropertyArchivePlanDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(10)
+        layout.addWidget(self._build_scope_label(scope))
+        layout.addWidget(self._build_intro(len(candidates)))
+        layout.addWidget(self._build_table(candidates), 1)
+        completeness_checkbox = self._build_completeness_checkbox()
+        layout.addWidget(completeness_checkbox)
+        layout.addLayout(self._build_buttons(completeness_checkbox))
 
+        ThemeManager.apply_app_style(self, [QssPaths.MAIN, QssPaths.BUTTONS])
+
+    def _build_scope_label(self, scope) -> QLabel:
         scope_text = self._lang.translate(TranslationKeys.PROPERTY_ARCHIVE_PLAN_SCOPE).format(
             county=scope.county,
             municipality=scope.municipality,
@@ -44,18 +53,20 @@ class PropertyArchivePlanDialog(QDialog):
         scope_label = QLabel(scope_text, self)
         scope_label.setObjectName("FilterTitle")
         scope_label.setWordWrap(True)
-        layout.addWidget(scope_label)
+        return scope_label
 
+    def _build_intro(self, count: int) -> QLabel:
         intro = QLabel(
             self._lang.translate(TranslationKeys.PROPERTY_ARCHIVE_PLAN_INTRO).format(
-                count=len(candidates),
+                count=count,
             ),
             self,
         )
         intro.setWordWrap(True)
         intro.setObjectName("SelectionInfo")
-        layout.addWidget(intro)
+        return intro
 
+    def _build_table(self, candidates: list[dict]) -> QTableWidget:
         table = QTableWidget(len(candidates), 5, self)
         table.setObjectName("PropertyArchivePlanTable")
         table.setHorizontalHeaderLabels(
@@ -71,7 +82,18 @@ class PropertyArchivePlanDialog(QDialog):
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.setAlternatingRowColors(True)
         table.verticalHeader().setVisible(False)
+        self._fill_table(table, candidates)
 
+        header = table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        table.resizeRowsToContents()
+        return table
+
+    def _fill_table(self, table: QTableWidget, candidates: list[dict]) -> None:
         for row, candidate in enumerate(candidates):
             values = (
                 candidate.get("tunnus") or "",
@@ -85,23 +107,16 @@ class PropertyArchivePlanDialog(QDialog):
                 item.setTextAlignment(int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter))
                 table.setItem(row, column, item)
 
-        header = table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
-        table.resizeRowsToContents()
-        layout.addWidget(table, 1)
-
-        completeness_checkbox = QCheckBox(
+    def _build_completeness_checkbox(self) -> QCheckBox:
+        return QCheckBox(
             self._lang.translate(
                 TranslationKeys.PROPERTY_ARCHIVE_PLAN_COMPLETENESS_CONFIRM
             ),
             self,
         )
-        layout.addWidget(completeness_checkbox)
 
+    def _build_buttons(self, completeness_checkbox: QCheckBox) -> QHBoxLayout:
+        """Cancel and confirm; confirm stays off until the list is confirmed complete."""
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         cancel_button = QPushButton(
@@ -122,9 +137,7 @@ class PropertyArchivePlanDialog(QDialog):
         confirm_button.setEnabled(False)
         completeness_checkbox.toggled.connect(confirm_button.setEnabled)
         buttons.addWidget(confirm_button)
-        layout.addLayout(buttons)
-
-        ThemeManager.apply_app_style(self, [QssPaths.MAIN, QssPaths.BUTTONS])
+        return buttons
 
     @classmethod
     def confirm(cls, *, scope, candidates: list[dict], parent=None) -> bool:

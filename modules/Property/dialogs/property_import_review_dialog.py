@@ -16,13 +16,29 @@ class PropertyImportReviewDialog(QDialog):
         super().__init__(parent)
         self.decisions = decisions
         self.lang = lang_manager
-        tr = self.lang.translate
-        self.setWindowTitle(tr(K.PROPERTY_IMPORT_REVIEW_TITLE))
+        self.setWindowTitle(self.lang.translate(K.PROPERTY_IMPORT_REVIEW_TITLE))
         self.resize(850, 680)
         layout = QVBoxLayout(self)
-        intro = QLabel(tr(K.PROPERTY_IMPORT_REVIEW_INTRO))
+        intro = QLabel(self.lang.translate(K.PROPERTY_IMPORT_REVIEW_INTRO))
         intro.setWordWrap(True)
         layout.addWidget(intro)
+        layout.addWidget(self._build_table(decisions), 1)
+        layout.addLayout(self._build_bulk_row(decisions))
+        self.details = QPlainTextEdit()
+        self.details.setReadOnly(True)
+        layout.addWidget(self.details, 1)
+        layout.addWidget(self._build_write_scope_label())
+        layout.addLayout(self._build_buttons())
+        self.table.currentCellChanged.connect(self._show_details)
+        if decisions:
+            self.table.selectRow(0)
+        ThemeManager.apply_app_style(self, [QssPaths.MAIN, QssPaths.BUTTONS, QssPaths.COMBOBOX])
+        for combo in self.findChildren(QComboBox):
+            ThemeManager.apply_form_combo_popup_style(combo)
+
+    def _build_table(self, decisions) -> QTableWidget:
+        """One row per decision; the action column holds that row's choice."""
+        tr = self.lang.translate
         self.table = QTableWidget(len(decisions), 3)
         self.table.setHorizontalHeaderLabels([tr(K.PROPERTY_ARCHIVE_PLAN_COLUMN_TUNNUS),
                                               tr(K.PROPERTY_IMPORT_REASON), tr(K.PROPERTY_IMPORT_ACTION)])
@@ -37,12 +53,7 @@ class PropertyImportReviewDialog(QDialog):
             if item.get('changed'):
                 reason = tr(K.PROPERTY_IMPORT_CHANGED) + '\n' + reason
             self.table.setItem(row, 1, QTableWidgetItem(reason))
-            choice = QComboBox()
-            choice.addItem(tr(K.PROPERTY_IMPORT_LATER), 'later')
-            choice.addItem(tr(K.PROPERTY_IMPORT_KEEP), 'keep')
-            if item['reason'] in ADDRESS_REASONS:
-                choice.addItem(tr(K.PROPERTY_IMPORT_APPLY), 'apply')
-            choice.currentIndexChanged.connect(self._update_confirm)
+            choice = self._build_row_choice(item)
             self.choices.append(choice)
             self.table.setCellWidget(row, 2, choice)
         header = self.table.horizontalHeader()
@@ -50,9 +61,21 @@ class PropertyImportReviewDialog(QDialog):
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         self.table.resizeRowsToContents()
-        layout.addWidget(self.table, 1)
+        return self.table
 
+    def _build_row_choice(self, item) -> QComboBox:
+        tr = self.lang.translate
+        choice = QComboBox()
+        choice.addItem(tr(K.PROPERTY_IMPORT_LATER), 'later')
+        choice.addItem(tr(K.PROPERTY_IMPORT_KEEP), 'keep')
+        if item['reason'] in ADDRESS_REASONS:
+            choice.addItem(tr(K.PROPERTY_IMPORT_APPLY), 'apply')
+        choice.currentIndexChanged.connect(self._update_confirm)
+        return choice
+
+    def _build_bulk_row(self, decisions) -> QHBoxLayout:
         # One decision for the whole list; a row that cannot take it keeps its own.
+        tr = self.lang.translate
         bulk_row = QHBoxLayout()
         bulk_row.addWidget(QLabel(tr(K.PROPERTY_IMPORT_BULK_LABEL)))
         self.bulk_choice = QComboBox()
@@ -68,32 +91,26 @@ class PropertyImportReviewDialog(QDialog):
         self.bulk_note = QLabel('')
         self.bulk_note.setWordWrap(True)
         bulk_row.addWidget(self.bulk_note, 1)
-        layout.addLayout(bulk_row)
+        return bulk_row
 
-        self.details = QPlainTextEdit()
-        self.details.setReadOnly(True)
-        layout.addWidget(self.details, 1)
-        scope = QLabel(tr(K.PROPERTY_IMPORT_WRITE_SCOPE))
+    def _build_write_scope_label(self) -> QLabel:
+        scope = QLabel(self.lang.translate(K.PROPERTY_IMPORT_WRITE_SCOPE))
         scope.setTextFormat(Qt.TextFormat.PlainText)
         scope.setWordWrap(True)
-        layout.addWidget(scope)
+        return scope
+
+    def _build_buttons(self) -> QHBoxLayout:
         buttons = QHBoxLayout()
         buttons.addStretch()
-        later = QPushButton(tr(K.PROPERTY_IMPORT_LATER))
+        later = QPushButton(self.lang.translate(K.PROPERTY_IMPORT_LATER))
         later.clicked.connect(self.reject)
         buttons.addWidget(later)
-        self.confirm = QPushButton(tr(K.PROPERTY_IMPORT_CONFIRM))
+        self.confirm = QPushButton(self.lang.translate(K.PROPERTY_IMPORT_CONFIRM))
         self.confirm.setEnabled(False)
         self.confirm.setAutoDefault(False)
         self.confirm.clicked.connect(self.accept)
         buttons.addWidget(self.confirm)
-        layout.addLayout(buttons)
-        self.table.currentCellChanged.connect(self._show_details)
-        if decisions:
-            self.table.selectRow(0)
-        ThemeManager.apply_app_style(self, [QssPaths.MAIN, QssPaths.BUTTONS, QssPaths.COMBOBOX])
-        for combo in self.findChildren(QComboBox):
-            ThemeManager.apply_form_combo_popup_style(combo)
+        return buttons
 
     def _set_all(self):
         action = self.bulk_choice.currentData()

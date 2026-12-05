@@ -19,7 +19,6 @@ Seotud kirjete ridadel kasutatakse samu kausta-, brauseri-, kaardi- ja lisatoimi
 | **Lisa SHP fail** | Sama halduskaart | Valib kinnistute SHP-faili ja laadib selle QGIS-i impordikihina. |
 | **Lisa kinnistuid** | Sama halduskaart | Käivitab kinnistute valimise ja Kavitrosse või põhikihti lisamise töövoo. |
 | **Eemalda kinnistu** | Sama halduskaart | Käivitab põhikihilt valimise ning pakub taustateenuses arhiveerimist, taastamist või kustutamist; kustutamisel proovitakse eemaldada vasted ka põhikihist. |
-| **Kustuta ID järgi** | Sama halduskaart | Avab erakorralise dialoogi ühe Kavitro kinnistu kustutamiseks sisemise ID järgi. |
 | **Loo/paranda otsinguväli** | Sama halduskaart | Loob või parandab kinnistute kihi otsinguks kasutatava välja ja selle väärtused. |
 
 Geospatiali seadistusrežiimis on **Ava Maa-ameti leht** ja **Lisa SHP fail** passiivsed. **Lisa kinnistuid** tehakse selles režiimis alati aktiivseks, kuid töövoog vajab endiselt sobivat impordikihti ning põhi- ja arhiivikihti.
@@ -66,13 +65,6 @@ Kui kontroll on tuvastanud otsust vajavaid tunnuseid (aadressikonflikt, ainult a
 | **Arhiveeri** | Sama dialoog | Proovib märkida katastritunnuse järgi leitud aktiivse Kavitro kirje arhiveerituks; QGIS-i kihte see nupp ei liiguta. |
 | **Taasta arhiivist** | Sama dialoog | Proovib taastada katastritunnuse järgi leitud ühe arhiveeritud Kavitro kirje; QGIS-i kihte see nupp ei liiguta. |
 | **Kustuta** | Sama dialoog | Proovib kustutada Kavitro kirje ja eemaldab seejärel sama tunnusega objektid kinnistute põhikihist. |
-
-## ID järgi kustutamise dialoog
-
-| Nupp | Asukoht | Lühikirjeldus |
-|---|---|---|
-| **Tühista** | **Kustuta ID järgi** dialoog | Sulgeb dialoogi. |
-| **Kinnita** | Sama dialoog | Saadab sisestatud kinnistu ID kustutamise päringu Kavitro teenusesse. |
 
 Kinnistute sidumise ühise ülevaatedialoogi nupud on failis [Failide ja ühisdialoogide nupud](09_failide_ja_uhisdialoogide_nupud.md).
 

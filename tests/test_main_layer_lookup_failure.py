@@ -27,8 +27,7 @@ from Kavitro_dev.ui.messages_helper import ModernMessageDialog
 # The package re-exports the class under the module's name, so the module is loaded by path.
 check_module = importlib.import_module("Kavitro_dev.modules.Property.FlowControllers.main_layer_check_controller")
 
-MESSAGE_DIALOG_METHODS = ("Info_messages_modern", "Warning_messages_modern", "Error_messages_modern",
-                          "show_info", "show_warning", "show_error", "ask_choice_modern", "get_text_modern")
+MESSAGE_DIALOG_METHODS = ("show_info", "show_warning", "show_error", "ask_choice_modern", "get_text_modern")
 LOOKUP_FAILED = K.ATTENTION_CAUSE_MAIN_LAYER_LOOKUP_FAILED
 MISSING = "missing in main layer"
 

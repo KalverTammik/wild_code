@@ -48,7 +48,7 @@ class MainAddPropertiesFlow:
         active_layer = MapHelpers.resolve_layer(target_layer_name)
         if not active_layer or not active_layer.isValid():
             lm = LanguageManager()
-            ModernMessageDialog.Warning_messages_modern(
+            ModernMessageDialog.show_warning(
                 lm.translate(TranslationKeys.PROPERTY_MAIN_LAYER_MISSING_TITLE),
                 lm.translate(TranslationKeys.PROPERTY_MAIN_LAYER_MISSING_BODY),
             )
@@ -74,131 +74,172 @@ class MainAddPropertiesFlow:
         if not active_layer:
             return None
 
-        if not archive_layer_name or not archive_layer or not archive_layer.isValid():
-            # User-driven resolution: either open Settings (layer configurer) or create/load an archive layer in the same GPKG.
-            lm = LanguageManager()
-            title = lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_REQUIRED_TITLE)
+        if archive_layer_name and archive_layer and archive_layer.isValid():
+            return archive_layer
 
-            if not archive_layer_name:
-                body = lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_REQUIRED_BODY_NO_NAME)
-            else:
-                body = lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_REQUIRED_BODY_NAME).format(
-                    name=archive_layer_name
-                )
+        # User-driven resolution: either open Settings (layer configurer) or create/load an archive layer in the same GPKG.
+        lm = LanguageManager()
+        choice = MainAddPropertiesFlow._ask_archive_layer_choice(lm, archive_layer_name)
 
-            choice = ModernMessageDialog.ask_choice_modern(
-                title,
-                body,
-                buttons=[
-                    lm.translate(TranslationKeys.OPEN_SETTINGS),
-                    lm.translate(TranslationKeys.CREATE_LOAD_IN_GPKG),
-                    lm.translate(TranslationKeys.CANCEL_BUTTON),
-                ],
-                default=lm.translate(TranslationKeys.OPEN_SETTINGS),
-                cancel=lm.translate(TranslationKeys.CANCEL_BUTTON),
-            )
+        if choice == (lm.translate(TranslationKeys.OPEN_SETTINGS)):
+            MainAddPropertiesFlow._open_property_settings(lm)
+            return None
 
-            if choice == (lm.translate(TranslationKeys.OPEN_SETTINGS)):
-                try:
-                    ModuleSwitchHelper.switch_module(
-                        Module.SETTINGS.name,
-                        focus_module=Module.PROPERTY.name,
-                    )
-                except Exception as e:
-                    ModernMessageDialog.Warning_messages_modern(
-                        lm.translate(TranslationKeys.PROPERTY_OPEN_SETTINGS_FAILED_TITLE),
-                        lm.translate(TranslationKeys.PROPERTY_OPEN_SETTINGS_FAILED_BODY).format(error=e),
-                    )
-                return None
+        if choice in (None, (lm.translate(TranslationKeys.CANCEL_BUTTON))):
+            return None
 
-            if choice in (None, (lm.translate(TranslationKeys.CANCEL_BUTTON))):
-                return None
-
-            if choice == (lm.translate(TranslationKeys.CREATE_LOAD_IN_GPKG)):
-                # Only supported when MAIN layer is sourced from a GeoPackage.
-                try:
-                    uri = active_layer.dataProvider().dataSourceUri() or ""
-                except (AttributeError, RuntimeError):  # no provider, or the layer was deleted
-                    uri = ""
-                gpkg_path = (uri.split("|")[0] if uri else "").strip()
-                if not gpkg_path or os.path.splitext(gpkg_path)[1].lower() != ".gpkg":
-                    ModernMessageDialog.Warning_messages_modern(
-                        lm.translate(TranslationKeys.PROPERTY_CANNOT_CREATE_ARCHIVE_TITLE),
-                        lm.translate(TranslationKeys.PROPERTY_CANNOT_CREATE_ARCHIVE_BODY),
-                    )
-                    return None
-
-                default_name = archive_layer_name
-                layer_name, ok = ModernMessageDialog.get_text_modern(
-                    lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_NAME_PROMPT_TITLE),
-                    lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_NAME_PROMPT_LABEL),
-                    text=default_name,
-                )
-                if not ok:
-                    return None
-
-                layer_name = (layer_name or "").strip()
-                if not layer_name:
-                    ModernMessageDialog.Warning_messages_modern(lm.translate(TranslationKeys.PROPERTY_INVALID_ARCHIVE_NAME_TITLE), lm.translate(TranslationKeys.PROPERTY_INVALID_ARCHIVE_NAME_BODY))
-                    return None
-
-                created_layer = None
-                try:
-                    created_layer = ArchiveLayerHandler.resolve_or_create_archive_layer(active_layer, layer_name)
-                except Exception as e:
-                    ModernMessageDialog.Error_messages_modern(
-                        lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_CREATE_FAILED_TITLE),
-                        lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_CREATE_FAILED_BODY).format(
-                            name=layer_name,
-                            error=e,
-                        ),
-                    )
-                    return None
-
-                if not created_layer or not created_layer.isValid():
-                    ModernMessageDialog.Error_messages_modern(
-                        lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_CREATE_FAILED_TITLE),
-                        lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_CREATE_FAILED_BODY_GENERIC).format(
-                            name=layer_name
-                        ),
-                    )
-                    return None
-
-                # Persist to settings so next run doesn't need prompts.
-                try:
-                    settings.module_archive_layer_name(Module.PROPERTY.value, value=layer_name)
-                except Exception as exc:
-                    PythonFailLogger.log_exception(
-                        exc,
-                        module=Module.PROPERTY.value,
-                        event="archive_layer_name_save_failed",
-                        extra={"layer": layer_name},
-                    )
-
-                # If Settings UI is open, immediately sync the archive dropdown.
-                try:
-                    from ....dialog import PluginDialog
-
-                    dlg = PluginDialog.get_instance() if PluginDialog else None
-                    sm = dlg.settingsModule if dlg else None
-                    if sm is not None:
-                        sm.sync_module_layer_dropdown(
-                            Module.PROPERTY.value,
-                            layer_name,
-                            kind="archive",
-                            force=True,
-                        )
-                except Exception as exc:
-                    PythonFailLogger.log_exception(
-                        exc,
-                        module=Module.PROPERTY.value,
-                        event="archive_layer_sync_failed",
-                        extra={"layer": layer_name},
-                    )
-
-                return created_layer
+        if choice == (lm.translate(TranslationKeys.CREATE_LOAD_IN_GPKG)):
+            return MainAddPropertiesFlow._create_archive_layer_in_gpkg(
+                active_layer, archive_layer_name, settings, lm)
 
         return archive_layer
+
+    @staticmethod
+    def _ask_archive_layer_choice(lm, archive_layer_name: str):
+        """Ask how to resolve the missing archive layer; returns the chosen button text or None."""
+        title = lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_REQUIRED_TITLE)
+
+        if not archive_layer_name:
+            body = lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_REQUIRED_BODY_NO_NAME)
+        else:
+            body = lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_REQUIRED_BODY_NAME).format(
+                name=archive_layer_name
+            )
+
+        return ModernMessageDialog.ask_choice_modern(
+            title,
+            body,
+            buttons=[
+                lm.translate(TranslationKeys.OPEN_SETTINGS),
+                lm.translate(TranslationKeys.CREATE_LOAD_IN_GPKG),
+                lm.translate(TranslationKeys.CANCEL_BUTTON),
+            ],
+            default=lm.translate(TranslationKeys.OPEN_SETTINGS),
+            cancel=lm.translate(TranslationKeys.CANCEL_BUTTON),
+        )
+
+    @staticmethod
+    def _open_property_settings(lm) -> None:
+        try:
+            ModuleSwitchHelper.switch_module(
+                Module.SETTINGS.name,
+                focus_module=Module.PROPERTY.name,
+            )
+        except Exception as e:  # module switch boundary: shown and logged
+            PythonFailLogger.log_exception(e, module=Module.PROPERTY.value, event="property_open_settings_failed")
+            ModernMessageDialog.show_warning(
+                lm.translate(TranslationKeys.PROPERTY_OPEN_SETTINGS_FAILED_TITLE),
+                lm.translate(TranslationKeys.PROPERTY_OPEN_SETTINGS_FAILED_BODY).format(error=e),
+            )
+
+    @staticmethod
+    def _create_archive_layer_in_gpkg(active_layer, default_name: str, settings, lm):
+        """Create or load the archive layer next to MAIN in its GeoPackage; None when it cannot."""
+        # Only supported when MAIN layer is sourced from a GeoPackage.
+        if not MainAddPropertiesFlow._is_gpkg_layer(active_layer):
+            ModernMessageDialog.show_warning(
+                lm.translate(TranslationKeys.PROPERTY_CANNOT_CREATE_ARCHIVE_TITLE),
+                lm.translate(TranslationKeys.PROPERTY_CANNOT_CREATE_ARCHIVE_BODY),
+            )
+            return None
+
+        layer_name = MainAddPropertiesFlow._prompt_archive_layer_name(lm, default_name)
+        if not layer_name:
+            return None
+
+        created_layer = MainAddPropertiesFlow._resolve_or_create_archive_layer(active_layer, layer_name, lm)
+        if created_layer is None:
+            return None
+
+        MainAddPropertiesFlow._remember_archive_layer_name(settings, layer_name)
+        return created_layer
+
+    @staticmethod
+    def _is_gpkg_layer(layer) -> bool:
+        try:
+            provider = layer.dataProvider()
+            uri = (provider.dataSourceUri() if provider is not None else "") or ""
+        except RuntimeError:  # the layer was deleted
+            uri = ""
+        gpkg_path = (uri.split("|")[0] if uri else "").strip()
+        return bool(gpkg_path) and os.path.splitext(gpkg_path)[1].lower() == ".gpkg"
+
+    @staticmethod
+    def _prompt_archive_layer_name(lm, default_name: str) -> str | None:
+        """The archive layer name the user typed, or None when cancelled or left empty."""
+        layer_name, ok = ModernMessageDialog.get_text_modern(
+            lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_NAME_PROMPT_TITLE),
+            lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_NAME_PROMPT_LABEL),
+            text=default_name,
+        )
+        if not ok:
+            return None
+
+        layer_name = (layer_name or "").strip()
+        if not layer_name:
+            ModernMessageDialog.show_warning(lm.translate(TranslationKeys.PROPERTY_INVALID_ARCHIVE_NAME_TITLE), lm.translate(TranslationKeys.PROPERTY_INVALID_ARCHIVE_NAME_BODY))
+            return None
+        return layer_name
+
+    @staticmethod
+    def _resolve_or_create_archive_layer(active_layer, layer_name: str, lm):
+        """A valid archive layer called `layer_name`, or None after telling the user why not."""
+        try:
+            created_layer = ArchiveLayerHandler.resolve_or_create_archive_layer(active_layer, layer_name)
+        except Exception as e:  # GeoPackage layer creation boundary: shown and logged
+            PythonFailLogger.log_exception(e, module=Module.PROPERTY.value, event="property_archive_layer_create_failed", extra={"name": layer_name})
+            ModernMessageDialog.show_error(
+                lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_CREATE_FAILED_TITLE),
+                lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_CREATE_FAILED_BODY).format(
+                    name=layer_name,
+                    error=e,
+                ),
+            )
+            return None
+
+        if not created_layer or not created_layer.isValid():
+            ModernMessageDialog.show_error(
+                lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_CREATE_FAILED_TITLE),
+                lm.translate(TranslationKeys.PROPERTY_ARCHIVE_LAYER_CREATE_FAILED_BODY_GENERIC).format(
+                    name=layer_name
+                ),
+            )
+            return None
+        return created_layer
+
+    @staticmethod
+    def _remember_archive_layer_name(settings, layer_name: str) -> None:
+        # Persist to settings so next run doesn't need prompts.
+        try:
+            settings.module_archive_layer_name(Module.PROPERTY.value, value=layer_name)
+        except Exception as exc:
+            PythonFailLogger.log_exception(
+                exc,
+                module=Module.PROPERTY.value,
+                event="archive_layer_name_save_failed",
+                extra={"layer": layer_name},
+            )
+
+        # If Settings UI is open, immediately sync the archive dropdown.
+        try:
+            from ....dialog import PluginDialog
+
+            dlg = PluginDialog.get_instance() if PluginDialog else None
+            sm = dlg.settingsModule if dlg else None
+            if sm is not None:
+                sm.sync_module_layer_dropdown(
+                    Module.PROPERTY.value,
+                    layer_name,
+                    kind="archive",
+                    force=True,
+                )
+        except Exception as exc:
+            PythonFailLogger.log_exception(
+                exc,
+                module=Module.PROPERTY.value,
+                event="archive_layer_sync_failed",
+                extra={"layer": layer_name},
+            )
 
     @staticmethod
     def _prepare_layers(main_layer=None) -> tuple[object, object, object]:
@@ -275,157 +316,202 @@ class MainAddPropertiesFlow:
             return summary
 
         try:
-            if not archive_layer.startEditing():
-                summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_ARCHIVE_EDIT))
+            moved = MainAddPropertiesFlow._move_features_to_archive(
+                target_layer, archive_layer, unique_tunnus, summary)
+            if moved is None:
                 return summary
-
-            source_ids = []
-            moved_tunnused = set()
-            try:
-                matches_by_tunnus = PropertyDataLoader.read_features_by_field_values(
-                    target_layer, Katastriyksus.tunnus, unique_tunnus, include_geometry=True, group=True)
-            except Exception as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module=Module.PROPERTY.value,
-                    event="archive_find_matches_failed",
-                )
-                matches_by_tunnus = {}
-
-            for tunnus in unique_tunnus:
-                matches = matches_by_tunnus.get(tunnus, [])
-
-                if not matches:
-                    summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_NOT_FOUND, tunnus=tunnus))
-                    break
-
-                # Stage every archive copy first. No MAIN deletion starts until all
-                # copies have been committed successfully.
-                for feat in matches:
-                    ok, msg = FeatureActions.copy_feature_to_layer(
-                        feat,
-                        archive_layer,
-                        attribute_overrides={
-                            ArchiveLayerHandler.ARCHIVE_DATE_FIELD:
-                                ArchiveLayerHandler.current_archive_timestamp(),
-                        },
-                    )
-                    if ok:
-                        source_ids.append(feat.id())
-                        moved_tunnused.add(tunnus)
-                    else:
-                        PythonFailLogger.log(
-                            "archive_copy_feature_failed",
-                            module=Module.PROPERTY.value,
-                            message=msg,
-                            extra={"tunnus": tunnus},
-                        )
-                        summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_COPY, tunnus=tunnus))
-                        break
-
-                if summary["errors"]:
-                    break
-
-            if summary["errors"]:
-                archive_layer.rollBack()
-                return summary
-
-            if not archive_layer.commitChanges():
-                msg = "; ".join(archive_layer.commitErrors() or [])
-                archive_layer.rollBack()
-                summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_ARCHIVE_COMMIT, details=msg))
-                return summary
-
-            # Archive copies are durable. Only now begin deleting their originals.
-            if not target_layer.startEditing():
-                summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_MAIN_EDIT))
-                return summary
-            if not target_layer.deleteFeatures(source_ids):
-                target_layer.rollBack()
-                summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_MAIN_DELETE))
-                return summary
-            if not target_layer.commitChanges():
-                msg = "; ".join(target_layer.commitErrors() or [])
-                target_layer.rollBack()
-                summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_MAIN_COMMIT, details=msg))
-                return summary
-
+            source_ids, moved_tunnused = moved
             summary["moved_map"] = len(source_ids)
-
-            # Apply backend actions only after the corresponding map move is durable.
-            backend_tunnused = sorted(t for t in moved_tunnused
-                                      if backend_allowed is None or t in backend_allowed)
-            summary["backend_skipped"] = len(moved_tunnused) - len(backend_tunnused)
-            for index, tunnus in enumerate(backend_tunnused):
-                summary["backend_pending"] = backend_tunnused[index + 1:]
-
-                try:
-                    backend_info = BackendPropertyVerifier.verify_properties_by_cadastral_number(tunnus)
-                except Exception as exc:
-                    backend_info = None
-                    summary["backend_failed"] += 1
-                    summary["errors"].append(_archive_error(
-                        TranslationKeys.PROPERTY_ARCHIVE_ERROR_BACKEND_LOOKUP, tunnus=tunnus, details=user_message(exc)))
-                    break
-
-                if not isinstance(backend_info, dict) or backend_info.get("exists") is None:
-                    summary["backend_failed"] += 1
-                    summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_BACKEND_LOOKUP, tunnus=tunnus))
-                    break
-
-                active_ids = [
-                    str(value).strip()
-                    for value in (backend_info.get("active_ids") or [])
-                    if str(value).strip()
-                ]
-                if len(active_ids) == 0:
-                    summary["backend_skipped"] += 1
-                    continue
-                if len(active_ids) > 1:
-                    summary["backend_failed"] += 1
-                    summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_BACKEND_MULTIPLE, tunnus=tunnus))
-                    break
-
-                property_id = active_ids[0]
-                details = ""
-                try:
-                    archived = bool(UpdatePropertyData._archive_a_propertie(property_id))
-                except Exception as exc:
-                    archived = False
-                    details = user_message(exc)
-                if archived:
-                    summary["archived_backend"] += 1
-                else:
-                    summary["backend_failed"] += 1
-                    summary["errors"].append(_archive_error(
-                        TranslationKeys.PROPERTY_ARCHIVE_ERROR_BACKEND_ARCHIVE, tunnus=tunnus, details=details))
-                    break
-            if summary["backend_pending"]:
-                summary["errors"].append(LanguageManager().translate(
-                    TranslationKeys.PROPERTY_ARCHIVE_PENDING).format(
-                        tunnused=", ".join(summary["backend_pending"])))
-        except Exception as e:
-            try:
-                if target_layer.isEditable():
-                    target_layer.rollBack()
-            except Exception as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module=Module.PROPERTY.value,
-                    event="archive_target_rollback_failed",
-                )
-            try:
-                if archive_layer.isEditable():
-                    archive_layer.rollBack()
-            except Exception as exc:
-                PythonFailLogger.log_exception(
-                    exc,
-                    module=Module.PROPERTY.value,
-                    event="archive_layer_rollback_failed",
-                )
+            MainAddPropertiesFlow._archive_backend_records(moved_tunnused, backend_allowed, summary)
+        except Exception as e:  # map edit boundary (provider edit/commit): roll back, report and log
+            PythonFailLogger.log_exception(e, module=Module.PROPERTY.value, event="property_archive_move_failed")
+            MainAddPropertiesFlow._roll_back_archive_edits(target_layer, archive_layer)
             summary["errors"].append(user_message(e))
 
         return summary
+
+    @staticmethod
+    def _move_features_to_archive(target_layer, archive_layer, unique_tunnus, summary: dict):
+        """Copy the MAIN features of `unique_tunnus` to the archive layer, then delete the originals.
+
+        Returns (deleted MAIN feature ids, moved tunnus set), or None after adding the
+        reason to `summary["errors"]`.
+        """
+        if not archive_layer.startEditing():
+            summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_ARCHIVE_EDIT))
+            return None
+
+        source_ids, moved_tunnused = MainAddPropertiesFlow._stage_archive_copies(
+            target_layer, archive_layer, unique_tunnus, summary)
+
+        if summary["errors"]:
+            archive_layer.rollBack()
+            return None
+
+        if not archive_layer.commitChanges():
+            msg = "; ".join(archive_layer.commitErrors() or [])
+            archive_layer.rollBack()
+            summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_ARCHIVE_COMMIT, details=msg))
+            return None
+
+        # Archive copies are durable. Only now begin deleting their originals.
+        if not MainAddPropertiesFlow._delete_archived_originals(target_layer, source_ids, summary):
+            return None
+        return source_ids, moved_tunnused
+
+    @staticmethod
+    def _stage_archive_copies(target_layer, archive_layer, unique_tunnus, summary: dict):
+        """Add an archive copy of every matching MAIN feature to the open archive edit buffer.
+
+        Stops at the first tunnus that is missing or fails to copy and records it in
+        `summary["errors"]`. Returns (source feature ids, tunnus set) of the staged copies.
+        """
+        source_ids = []
+        moved_tunnused = set()
+        try:
+            matches_by_tunnus = PropertyDataLoader.read_features_by_field_values(
+                target_layer, Katastriyksus.tunnus, unique_tunnus, include_geometry=True, group=True)
+        except Exception as exc:
+            PythonFailLogger.log_exception(
+                exc,
+                module=Module.PROPERTY.value,
+                event="archive_find_matches_failed",
+            )
+            matches_by_tunnus = {}
+
+        for tunnus in unique_tunnus:
+            matches = matches_by_tunnus.get(tunnus, [])
+
+            if not matches:
+                summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_NOT_FOUND, tunnus=tunnus))
+                return source_ids, moved_tunnused
+
+            # Stage every archive copy first. No MAIN deletion starts until all
+            # copies have been committed successfully.
+            for feat in matches:
+                ok, msg = FeatureActions.copy_feature_to_layer(
+                    feat,
+                    archive_layer,
+                    attribute_overrides={
+                        ArchiveLayerHandler.ARCHIVE_DATE_FIELD:
+                            ArchiveLayerHandler.current_archive_timestamp(),
+                    },
+                )
+                if not ok:
+                    PythonFailLogger.log(
+                        "archive_copy_feature_failed",
+                        module=Module.PROPERTY.value,
+                        message=msg,
+                        extra={"tunnus": tunnus},
+                    )
+                    summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_COPY, tunnus=tunnus))
+                    return source_ids, moved_tunnused
+                source_ids.append(feat.id())
+                moved_tunnused.add(tunnus)
+
+        return source_ids, moved_tunnused
+
+    @staticmethod
+    def _delete_archived_originals(target_layer, source_ids, summary: dict) -> bool:
+        if not target_layer.startEditing():
+            summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_MAIN_EDIT))
+            return False
+        if not target_layer.deleteFeatures(source_ids):
+            target_layer.rollBack()
+            summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_MAIN_DELETE))
+            return False
+        if not target_layer.commitChanges():
+            msg = "; ".join(target_layer.commitErrors() or [])
+            target_layer.rollBack()
+            summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_MAIN_COMMIT, details=msg))
+            return False
+        return True
+
+    @staticmethod
+    def _archive_backend_records(moved_tunnused, backend_allowed: Optional[set[str]], summary: dict) -> None:
+        """Archive the backend record of each moved tunnus, stopping at the first failure.
+
+        What was not attempted after a failure stays in `summary["backend_pending"]`.
+        """
+        # Apply backend actions only after the corresponding map move is durable.
+        backend_tunnused = sorted(t for t in moved_tunnused
+                                  if backend_allowed is None or t in backend_allowed)
+        summary["backend_skipped"] = len(moved_tunnused) - len(backend_tunnused)
+        for index, tunnus in enumerate(backend_tunnused):
+            summary["backend_pending"] = backend_tunnused[index + 1:]
+            if not MainAddPropertiesFlow._archive_backend_record(tunnus, summary):
+                break
+        if summary["backend_pending"]:
+            summary["errors"].append(LanguageManager().translate(
+                TranslationKeys.PROPERTY_ARCHIVE_PENDING).format(
+                    tunnused=", ".join(summary["backend_pending"])))
+
+    @staticmethod
+    def _archive_backend_record(tunnus: str, summary: dict) -> bool:
+        """Archive the one active backend record of `tunnus`; False means stop the run."""
+        try:
+            backend_info = BackendPropertyVerifier.verify_properties_by_cadastral_number(tunnus)
+        except Exception as exc:  # API lookup boundary: reported in the summary and logged
+            PythonFailLogger.log_exception(exc, module=Module.PROPERTY.value, event="property_archive_backend_lookup_failed", extra={"tunnus": tunnus})
+            summary["backend_failed"] += 1
+            summary["errors"].append(_archive_error(
+                TranslationKeys.PROPERTY_ARCHIVE_ERROR_BACKEND_LOOKUP, tunnus=tunnus, details=user_message(exc)))
+            return False
+
+        if not isinstance(backend_info, dict) or backend_info.get("exists") is None:
+            summary["backend_failed"] += 1
+            summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_BACKEND_LOOKUP, tunnus=tunnus))
+            return False
+
+        active_ids = [
+            str(value).strip()
+            for value in (backend_info.get("active_ids") or [])
+            if str(value).strip()
+        ]
+        if len(active_ids) == 0:
+            summary["backend_skipped"] += 1
+            return True
+        if len(active_ids) > 1:
+            summary["backend_failed"] += 1
+            summary["errors"].append(_archive_error(TranslationKeys.PROPERTY_ARCHIVE_ERROR_BACKEND_MULTIPLE, tunnus=tunnus))
+            return False
+
+        details = ""
+        try:
+            archived = bool(UpdatePropertyData.archive_property(active_ids[0]))
+        except Exception as exc:  # API archive boundary: reported in the summary and logged
+            PythonFailLogger.log_exception(exc, module=Module.PROPERTY.value, event="property_archive_backend_archive_failed", extra={"tunnus": tunnus})
+            archived = False
+            details = user_message(exc)
+        if archived:
+            summary["archived_backend"] += 1
+            return True
+        summary["backend_failed"] += 1
+        summary["errors"].append(_archive_error(
+            TranslationKeys.PROPERTY_ARCHIVE_ERROR_BACKEND_ARCHIVE, tunnus=tunnus, details=details))
+        return False
+
+    @staticmethod
+    def _roll_back_archive_edits(target_layer, archive_layer) -> None:
+        """Drop the edit buffers this run opened after an unexpected error."""
+        try:
+            if target_layer.isEditable():
+                target_layer.rollBack()
+        except Exception as exc:
+            PythonFailLogger.log_exception(
+                exc,
+                module=Module.PROPERTY.value,
+                event="archive_target_rollback_failed",
+            )
+        try:
+            if archive_layer.isEditable():
+                archive_layer.rollBack()
+        except Exception as exc:
+            PythonFailLogger.log_exception(
+                exc,
+                module=Module.PROPERTY.value,
+                event="archive_layer_rollback_failed",
+            )
 
 
     @staticmethod
