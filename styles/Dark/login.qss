@@ -73,3 +73,71 @@ QHBoxLayout, QVBoxLayout {
     margin: 10px;
     spacing: 10px;
 }
+
+/* ----- Sign-in window: heading, labels, language choice, version line ----- */
+QLabel#loginTitle {
+    font-size: 19px;
+    font-weight: bold;
+    color: #ececf1;
+}
+
+QLabel#loginSubtitle {
+    font-size: 12px;
+    font-weight: normal;
+    color: #a9b4be;
+}
+
+QLabel[role="fieldLabel"] {
+    font-size: 13px;
+    font-weight: 600;
+    color: #d8dde8;
+}
+
+QLabel#loginVersionLabel {
+    font-size: 10px;
+    font-weight: normal;
+    color: #7f8b96;
+}
+
+QPushButton#loginLanguageButton {
+    min-width: 0;
+    min-height: 0;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #a9b4be;
+    background: #2b333a;
+    border: 1px solid #3c4a52;
+    border-radius: 0;
+}
+
+QPushButton#loginLanguageButton[segment="first"] {
+    border-top-left-radius: 5px;
+    border-bottom-left-radius: 5px;
+}
+
+QPushButton#loginLanguageButton[segment="last"] {
+    border-left: none;
+    border-top-right-radius: 5px;
+    border-bottom-right-radius: 5px;
+}
+
+QPushButton#loginLanguageButton:hover {
+    background: #34414a;
+}
+
+QPushButton#loginLanguageButton:checked {
+    background: #128a8a;
+    border-color: #128a8a;
+    color: #ffffff;
+}
+
+QPushButton#loginLanguageButton:disabled {
+    color: #5c666e;
+}
+
+QPushButton#loginLanguageButton:checked:disabled {
+    background: #2f5f5f;
+    border-color: #2f5f5f;
+    color: #c9d6d6;
+}

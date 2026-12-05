@@ -486,6 +486,8 @@ TRANSLATIONS = {
     TranslationKeys.LOGIN_BUTTON: "Login",
     TranslationKeys.CANCEL_BUTTON: "Cancel",
     TranslationKeys.TOGGLE_PASSWORD: "Show Password",
+    TranslationKeys.LOGIN_SUBTITLE: "Sign in with your Kavitro account",
+    TranslationKeys.LOGIN_LANGUAGE_TOOLTIP: "Language of the sign-in window. After sign-in the Kavitro account language applies.",
     TranslationKeys.LOGIN_USERNAME_REQUIRED: "Please enter your username.",
     TranslationKeys.LOGIN_PASSWORD_REQUIRED: "Please enter your password.",
     TranslationKeys.LOGIN_USERNAME_INVALID: "Check your username.",

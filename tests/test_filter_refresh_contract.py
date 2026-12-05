@@ -166,7 +166,7 @@ class SearchControllerParentContractTest(unittest.TestCase):
     def test_header_owns_the_search_lifecycle_token(self) -> None:
         header = HeaderWidget("Kavitro", Mock(), Mock())
         self.addCleanup(delete_now, header)
-        controller = header.search_controller
+        controller = header.search.controller
 
         header.set_active_token(5)
 

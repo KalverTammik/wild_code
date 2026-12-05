@@ -1,4 +1,4 @@
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Set
 from qgis.PyQt.QtCore import QObject, pyqtSignal
 
 from ...python.api_client import APIClient
@@ -9,6 +9,7 @@ from ...Logs.python_fail_logger import PythonFailLogger
 from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
 from ..api_error_handling import user_message
+from .task_split import module_task_types, replace_task_group
 
 
 class UnifiedSearchController(QObject):
@@ -43,7 +44,7 @@ class UnifiedSearchController(QObject):
             extra={"token": lifecycle_token, "request_token": request_token},
         )
 
-        worker = FunctionWorker(self._run_search, cleaned)
+        worker = FunctionWorker(self._run_search, cleaned, *module_task_types())
         worker.finished.connect(
             lambda payload, tok=lifecycle_token, req=request_token: self._handle_success(payload, tok, req)
         )
@@ -61,7 +62,9 @@ class UnifiedSearchController(QObject):
             extra={"request_token": self._request_token, "lifecycle_token": self._current_token()},
         )
 
-    def _run_search(self, term: str) -> Dict[str, Any]:
+    def _run_search(self, term: str, works_types: Optional[Set[str]] = None,
+                    as_built_types: Optional[Set[str]] = None) -> Dict[str, Any]:
+        """Runs on the worker thread: the search, then the found tasks as works and as-built drawings."""
         loader = GraphQLQueryLoader()
         gql = loader.load_query_by_module("user", "search.graphql")
         if not gql:
@@ -71,20 +74,23 @@ class UnifiedSearchController(QObject):
         variables: Dict[str, Any] = {
             "input": {
                 "term": term,
+                # Only what a plugin module opens; the tasks are shown as works and as-built drawings.
                 "types": [
                     "PROPERTIES",
                     "PROJECTS",
                     "TASKS",
-                    "SUBMISSIONS",
                     "EASEMENTS",
                     "COORDINATIONS",
-                    "SPECIFICATIONS",
                     "CONTRACTS",
                 ],
                 "limit": 10,  # the most Kavitro returns per group
             }
         }
-        return api_client.send_query(gql, variables=variables)
+        payload = api_client.send_query(gql, variables=variables)
+        if not isinstance(payload, dict):
+            return payload
+        groups = self._normalize_payload(payload)
+        return {"search": replace_task_group(groups, term, works_types or set(), as_built_types or set(), api_client)}
 
     def _normalize_payload(self, payload: dict) -> List[Dict[str, Any]]:
         data_section = payload.get("data", payload)

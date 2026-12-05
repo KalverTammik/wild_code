@@ -2,7 +2,6 @@
 to a single button. The settings decide whether it has the search, the actions or both."""
 from __future__ import annotations
 
-from typing import Optional
 
 from qgis.PyQt.QtCore import QEvent, QPoint, QSize, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QColor, QIcon, QKeySequence
@@ -17,9 +16,9 @@ from ..constants.file_paths import QssPaths
 from ..constants.module_icons import IconNames
 from ..languages.translation_keys import TranslationKeys as K
 from ..Logs.python_fail_logger import PythonFailLogger
-from ..utils.search.UnifiedSearchController import UnifiedSearchController
 from ..utils.settings_service import SettingsService
 from ..widgets.SearchResultsWidget import SearchResultsWidget
+from ..widgets.search_field_binding import SearchFieldBinding
 from . import map_canvas_actions as actions
 from . import map_canvas_icons as icons
 from .map_canvas_glass_overlay import MapCanvasGlassOverlayBase
@@ -31,7 +30,6 @@ SHORTCUT = "Ctrl+Shift+K"  # Ctrl+K is the QGIS locator
 FIELD_WIDTH = 287
 BUTTON = 31
 _GLYPH = 17
-_MINIMUM_QUERY = 3
 # room around the surface for its shadow
 _SIDE, _TOP, _BOTTOM = 12, 8, 17
 # the icon colours; the other colours are in MapCanvasPanel.qss
@@ -53,19 +51,10 @@ class MapCanvasPanel(MapCanvasGlassOverlayBase):
         self._pending = 0
         self._active_token = None
         self._activated = True
-        self._search_results: Optional[SearchResultsWidget] = None
-
-        self._search_timer = QTimer(self)
-        self._search_timer.setSingleShot(True)
-        self._search_timer.timeout.connect(self._perform_search)
         self._tool_timer = QTimer(self)  # a new map tool is in place only after its signal
         self._tool_timer.setSingleShot(True)
         self._tool_timer.timeout.connect(self._sync_identify)
 
-        self.search_controller = UnifiedSearchController(self)
-        self.search_controller.searchSucceeded.connect(self._on_search_success)
-        self.search_controller.searchFailed.connect(self._on_search_error)
-        self.search_controller.searchStatus.connect(self._on_search_status)
         self.resultClicked.connect(self._open_result_in_plugin)
         self.pending_counter = PendingWorksCounter(self)
         self.pending_counter.counted.connect(self.show_pending_count)
@@ -160,8 +149,12 @@ class MapCanvasPanel(MapCanvasGlassOverlayBase):
             f"{self._lang.translate(K.SEARCH_PLACEHOLDER)}  ({SHORTCUT})")
         self.search_edit.setToolTip(self._lang.translate(K.SEARCH_TOOLTIP))
         self.search_edit.textChanged.connect(self._on_search_text_changed)
-        self.search_edit.returnPressed.connect(self._perform_search)
         self.search_edit.installEventFilter(self)
+        # The list belongs to the QGIS window, not to this panel inside the map: under a map child the
+        # list's scroll bar could not be dragged on Windows (the plugin window's list could).
+        self.search = SearchFieldBinding(self, self.search_edit, configure_results=self._configure_results,
+                                         results_parent=self.window())
+        self.search.resultClicked.connect(self.resultClicked.emit)
         inner.addWidget(self.search_edit, 1)
         self.clear_button = QToolButton(self.field)
         self.clear_button.setObjectName("MapCanvasPanelClear")
@@ -189,8 +182,8 @@ class MapCanvasPanel(MapCanvasGlassOverlayBase):
         palette = self.search_edit.palette()
         palette.setColor(palette.ColorRole.PlaceholderText, QColor(faint))
         self.search_edit.setPalette(palette)
-        if self._search_results is not None:
-            self._search_results.retheme_search_results()
+        if self.search.has_results:
+            self.search.results.retheme_search_results()
 
     # --- parts, size and place -------------------------------------------------------
     def set_parts(self, *, search: bool, actions_on: bool) -> None:
@@ -282,14 +275,16 @@ class MapCanvasPanel(MapCanvasGlassOverlayBase):
 
     # --- the search --------------------------------------------------------------------
     @property
+    def search_controller(self):
+        return self.search.controller
+
+    @property
     def search_results_widget(self) -> SearchResultsWidget:
-        if self._search_results is None:
-            self._search_results = SearchResultsWidget(self)
-            self._search_results.set_glass_mode(True)
-            self._search_results.anchor = self.surface  # as wide as the panel and right under it
-            self._search_results.setVisible(False)
-            self._search_results.resultClicked.connect(self.resultClicked.emit)
-        return self._search_results
+        return self.search.results
+
+    def _configure_results(self, results: SearchResultsWidget) -> None:
+        results.set_glass_mode(True)
+        results.anchor = self.surface  # as wide as the panel and right under it
 
     def focus_search(self) -> None:
         if not self._search_on:
@@ -305,36 +300,10 @@ class MapCanvasPanel(MapCanvasGlassOverlayBase):
         return bool(self._activated) and token == self._active_token
 
     def _hide_results(self) -> None:
-        if self._search_results is not None:
-            self._search_results.hide_results()
+        self.search.hide_results()
 
     def _on_search_text_changed(self, text: str) -> None:
         self.clear_button.setVisible(bool(text))
-        if len(str(text or "").strip()) < _MINIMUM_QUERY:
-            self._hide_results()
-            self._search_timer.stop()
-            self.search_controller.invalidate()
-            return
-        self._search_timer.start(500)
-
-    def _perform_search(self) -> None:
-        query = self.search_edit.text().strip()
-        if len(query) < _MINIMUM_QUERY:
-            self._hide_results()
-            return
-        self.search_controller.search(query)
-
-    def _on_search_status(self, message: str) -> None:
-        self.search_results_widget.show_status_message(message, self.search_edit)
-
-    def _on_search_success(self, search_data) -> None:
-        if search_data and any(module.get("total", 0) > 0 for module in search_data):
-            self.search_results_widget.show_results(search_data, self.search_edit)
-        else:
-            self.search_results_widget.show_no_results(self.search_edit.text().strip(), self.search_edit)
-
-    def _on_search_error(self, message: str) -> None:
-        self.search_results_widget.show_status_message(message, self.search_edit, is_error=True)
 
     def _open_result_in_plugin(self, module: str, item_id: str, title: str) -> None:
         try:

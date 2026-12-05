@@ -215,12 +215,26 @@ class LoginDialogLanguageTest(unittest.TestCase):
         self.assertEqual(dialog.login_button.text(), LanguageManager("en").translate(
             login_dialog_module.TranslationKeys.LOGIN_BUTTON))
 
-    def test_there_is_no_language_choice_because_the_account_decides(self) -> None:
+    def test_the_language_choice_retranslates_the_window_and_is_remembered(self) -> None:
         dialog = login_dialog_module.LoginDialog()
         self.addCleanup(dialog.deleteLater)
+        self.assertTrue(dialog.language_buttons["et"].isChecked())
 
-        self.assertFalse(hasattr(dialog, "language_switch"))
-        self.assertFalse(hasattr(dialog, "change_language"))
+        with patch("Kavitro_dev.utils.settings_service.SettingsService.language") as remember:
+            dialog.language_buttons["en"].click()
+
+        remember.assert_called_once_with("en")
+        self.assertEqual(dialog.login_button.text(), LanguageManager("en").translate(
+            login_dialog_module.TranslationKeys.LOGIN_BUTTON))
+        self.assertTrue(dialog.language_buttons["en"].isChecked())
+
+    def test_the_language_is_locked_during_the_code_step(self) -> None:
+        dialog = login_dialog_module.LoginDialog()
+        self.addCleanup(dialog.deleteLater)
+        dialog._show_mfa_step()
+        self.assertFalse(any(button.isEnabled() for button in dialog.language_buttons.values()))
+        dialog.show_password_step()
+        self.assertTrue(all(button.isEnabled() for button in dialog.language_buttons.values()))
 
 
 if __name__ == "__main__":

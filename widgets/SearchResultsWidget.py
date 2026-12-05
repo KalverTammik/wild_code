@@ -1,12 +1,22 @@
 from qgis.PyQt.QtWidgets import QDialog, QVBoxLayout, QListWidget, QListWidgetItem, QPushButton, QHBoxLayout, QApplication, QFrame
 from qgis.PyQt.QtCore import Qt, pyqtSignal, QPoint, QEvent, QTimer
-from qgis.PyQt.QtGui import QColor, QFont
-from ..ui.theme_manager import ThemeManager, styleExtras, ThemeShadowColors
+from qgis.PyQt.QtGui import QColor, QCursor
+from ..ui.theme_manager import ThemeManager, is_dark, styleExtras, ThemeShadowColors
 from ..constants.button_props import ButtonVariant
 from ..constants.file_paths import QssPaths
 from ..languages.language_manager import LanguageManager
 from ..languages.translation_keys import TranslationKeys
 from ..utils.qt_events import global_pos
+from ..Logs.switch_logger import SwitchLogger
+
+# Row colours a stylesheet cannot reach (one item, not the whole list), by theme: light, dark.
+_MUTED = {False: "#666666", True: "#9aa7b3"}
+_ERROR = {False: "#b3261e", True: "#f2b8b5"}
+
+
+def _row_colour(colours: dict) -> QColor:
+    return QColor(colours[is_dark(ThemeManager.effective_theme())])
+
 
 class SearchResultsWidget(QDialog):
     """
@@ -14,6 +24,7 @@ class SearchResultsWidget(QDialog):
     Groups results by module type with expandable sections.
     """
     resultClicked = pyqtSignal(str, str, str)  # module, id, title
+    dismissed = pyqtSignal()  # the user closed the list; an answer still on its way must not reopen it
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -23,6 +34,9 @@ class SearchResultsWidget(QDialog):
             Qt.WindowType.ToolTip
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.NoDropShadowWindowHint
+            # Windows: a click on the list must not take the focus from QGIS (WS_EX_NOACTIVATE). It did,
+            # so on the map the list stayed open over another program and its scroll bar lost the press.
+            | Qt.WindowType.WindowDoesNotAcceptFocus
             )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)  # Enable translucent background
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)  # Keep focus on search field
@@ -87,6 +101,10 @@ class SearchResultsWidget(QDialog):
             alpha_level='medium',
         )
         self.resultsList.itemClicked.connect(self._on_item_clicked)
+        # A click on the scroll bar must not take the focus away from the search field.
+        self.resultsList.verticalScrollBar().setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.resultsList.verticalScrollBar().sliderPressed.connect(
+            lambda: SwitchLogger.log("search_results_scroll_grabbed"))
 
         layout.addWidget(self.resultsList)
         root_layout.addWidget(self.popup_frame)
@@ -203,8 +221,8 @@ class SearchResultsWidget(QDialog):
                 more_item = QListWidgetItem()
                 more_item.setText(LanguageManager().translate(TranslationKeys.SEARCH_SHOW_MORE).format(count=len(hits) - 5))
                 more_item.setData(Qt.ItemDataRole.UserRole, {"type": "show_more", "module": module_type})
-                more_item.setForeground(QColor("#666666"))
-                more_font = QFont("Arial", 9)
+                more_item.setForeground(_row_colour(_MUTED))
+                more_font = more_item.font()
                 more_font.setItalic(True)
                 more_item.setFont(more_font)
                 self.resultsList.addItem(more_item)
@@ -277,9 +295,8 @@ class SearchResultsWidget(QDialog):
             status_item.setFlags(status_item.flags() & ~Qt.ItemFlag.ItemIsSelectable)
             self.resultsList.addItem(status_item)
 
-        color = "#b3261e" if is_error else "#666666"
         status_item.setText(message)
-        status_item.setForeground(QColor(color))
+        status_item.setForeground(_row_colour(_ERROR if is_error else _MUTED))
 
         if search_field:
             self.set_size(search_field)
@@ -306,14 +323,20 @@ class SearchResultsWidget(QDialog):
 
         if event.type() == QEvent.Type.MouseButtonPress and self.isVisible():
             # Only hide if click is outside this widget
+            if self._is_own(obj):
+                SwitchLogger.log("search_results_press", extra={"widget": type(obj).__name__})
+                return False  # the list itself and its scroll bar
             position = global_pos(event)
             if self._is_on_anchor(position):
                 return False  # a click on the panel that holds the field works as usual
             if not self.geometry().contains(position):
                 widget_at_pos = QApplication.widgetAt(position)
-                if widget_at_pos is None or not self.isAncestorOf(widget_at_pos):
+                if widget_at_pos is None or not self._is_own(widget_at_pos):
+                    self._log_hidden("outside_click", obj)
                     self.hide_results()
                     return True
+        if event.type() == QEvent.Type.MouseButtonRelease and self.isVisible() and self._is_own(obj):
+            self._reactivate_search_window()
         # Never take focus, never respond to keyboard events
         if event.type() in (QEvent.Type.FocusIn, QEvent.Type.FocusOut, QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             return False
@@ -328,13 +351,45 @@ class SearchResultsWidget(QDialog):
         if not self._focus_connection_made:
             return
 
-        if self.isVisible() and new is None:
-            self.hide_results()
-        elif self.isVisible() and new is not None:
-            # If focus moves to the search field, do not hide
-            if new == self._search_field:
-                return
-            self.hide_results()
+        if not self.isVisible():
+            return
+        if new is not None and (new == self._search_field or self._is_own(new)):
+            return  # back to the field, or into the list (its scroll bar)
+        if new is None and (self._is_own(old) or self.geometry().contains(QCursor.pos())):
+            # On the map Windows takes the focus from QGIS when the list is pressed, before the press
+            # arrives; closing then made the scroll bar impossible to drag. The release gives it back.
+            return
+        self._log_hidden("focus_change", new)
+        self.hide_results()
+
+    def _reactivate_search_window(self) -> None:
+        """After a press on the list took the focus from QGIS, give QGIS and the field it back.
+
+        Without this nothing had the focus, so switching to another program changed no focus and
+        the list stayed open over it. Done on release, so a scroll bar drag is not cut short.
+        """
+        field = self._search_field
+        if field is None or QApplication.activeWindow() is not None:
+            return
+        try:
+            field.window().activateWindow()
+            field.setFocus(Qt.FocusReason.OtherFocusReason)
+        except RuntimeError:  # the field closed meanwhile
+            pass
+
+    def _is_own(self, widget) -> bool:
+        try:
+            return widget is self or (widget is not None and hasattr(widget, "isWidgetType")
+                                      and widget.isWidgetType() and self.isAncestorOf(widget))
+        except RuntimeError:  # a widget deleted while the event was on its way
+            return False
+
+    @staticmethod
+    def _log_hidden(reason: str, widget) -> None:
+        """Which click or focus change closed the list: the user's report of a list closing by itself."""
+        SwitchLogger.log("search_results_hidden", extra={
+            "reason": reason, "widget": type(widget).__name__ if widget is not None else "none",
+        })
 
     def _on_item_clicked(self, item):
         """Handle result item click."""
@@ -377,9 +432,9 @@ class SearchResultsWidget(QDialog):
             self.raise_()
 
     def hide_results(self):
-        """Hide the search results widget."""
-        # log_debug(f"[DEBUG] Hiding SearchResultsWidget, was visible: {self.isVisible()}")
+        """Close the list on the user's request (cross, Esc, a click or focus elsewhere)."""
         self.hide()
+        self.dismissed.emit()
 
     def set_size(self, search_field):
         self._search_field = search_field

@@ -1,5 +1,5 @@
 from qgis.PyQt.QtWidgets import QWidget, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QFrame, QLineEdit
-from qgis.PyQt.QtCore import Qt, pyqtSignal, QSize, QTimer
+from qgis.PyQt.QtCore import Qt, pyqtSignal, QSize
 from ..ui.theme_manager import IntensityLevels, ThemeManager, styleExtras, ThemeShadowColors
 from ..constants.button_props import ButtonVariant, ButtonSize
 from ..constants.file_paths import QssPaths
@@ -7,8 +7,7 @@ from ..constants.module_icons import IconNames
 
 from ..languages.language_manager import LanguageManager
 from ..languages.translation_keys import TranslationKeys
-from .SearchResultsWidget import SearchResultsWidget
-from ..utils.search.UnifiedSearchController import UnifiedSearchController
+from .search_field_binding import SearchFieldBinding
 
 
 class HeaderWidget(QWidget):
@@ -86,25 +85,13 @@ class HeaderWidget(QWidget):
         tooltip = self.lang_manager.translate(TranslationKeys.SEARCH_TOOLTIP)
         self.searchEdit.setToolTip(tooltip)
 
-        # Initialize search functionality
-        self._search_timer = QTimer(self)
-        self._search_timer.setSingleShot(True)
-        self._search_timer.timeout.connect(self._perform_search)
-        self.searchEdit.textChanged.connect(self._on_search_text_changed)
-        self.searchEdit.returnPressed.connect(self._perform_search)
-
         # Ensure search field maintains focus and handles Return key properly
         self.searchEdit.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-        # Lazy initialization - SearchResultsWidget will be created only when first needed
-        self._search_results = None
-        self.search_controller = UnifiedSearchController(self)
-        self.search_controller.searchSucceeded.connect(self._on_search_success)
-        self.search_controller.searchFailed.connect(self._on_search_error)
-        self.search_controller.searchStatus.connect(self._on_search_status)
-
         self._active_token = None
         self._activated = True
+        self.search = SearchFieldBinding(self, self.searchEdit)
+        self.search.resultClicked.connect(self.searchResultClicked.emit)
 
         layout.addWidget(self.searchEdit, 1, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
 
@@ -144,21 +131,12 @@ class HeaderWidget(QWidget):
         self.retheme_header()
 
 
-    @property
-    def search_results_widget(self):
-        """Lazy getter for SearchResultsWidget - creates it only when first accessed."""
-        if self._search_results is None:
-
-            self._search_results = SearchResultsWidget(self)
-            self._search_results.setVisible(False)
-            self._search_results.resultClicked.connect(self._on_search_result_clicked)
-            # log_debug("[DEBUG] SearchResultsWidget created and connected")
-        return self._search_results
-
     def retheme_header(self):
         ThemeManager.apply_module_style(self,[QssPaths.MAIN, QssPaths.BUTTONS, QssPaths.HEADER])
         theme = ThemeManager.effective_theme()
         ThemeManager._update_header_icons(theme, self.switchButton, self.logoutButton)
+        if self.search.has_results:
+            self.search.results.retheme_search_results()
 
     def set_title(self, text):
         '''
@@ -173,41 +151,3 @@ class HeaderWidget(QWidget):
         if token is None:
             return True
         return self._activated and token == self._active_token
-
-    def _on_search_text_changed(self, text):
-        """Handle search text changes with debouncing and debug logging."""
-        # Hide results if text is too short
-        if len(text.strip()) < 3:
-            self.search_results_widget.hide_results()
-            self._search_timer.stop()
-            self.search_controller.invalidate()
-            return
-        # Restart timer for debounced search
-        self._search_timer.start(500)  # 0.5 second delay
-
-    def _perform_search(self):
-        """Execute the search query in a worker thread."""
-        query = self.searchEdit.text().strip()
-        if len(query) < 3:
-            self.search_results_widget.hide_results()
-            return
-
-        self.search_controller.search(query)
-
-    def _on_search_result_clicked(self, module, item_id, title):
-        """Handle search result selection."""
-        # Emit signal for parent to handle navigation
-        self.searchResultClicked.emit(module, item_id, title)
-
-    def _on_search_status(self, message: str) -> None:
-        self.search_results_widget.show_status_message(message, self.searchEdit)
-
-    def _on_search_success(self, search_data) -> None:
-        if search_data and any(module.get("total", 0) > 0 for module in search_data):
-            self.search_results_widget.show_results(search_data, self.searchEdit)
-        else:
-            query = self.searchEdit.text().strip()
-            self.search_results_widget.show_no_results(query, self.searchEdit)
-
-    def _on_search_error(self, message: str) -> None:
-        self.search_results_widget.show_status_message(message, self.searchEdit, is_error=True)

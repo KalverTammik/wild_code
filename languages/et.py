@@ -494,6 +494,8 @@ TRANSLATIONS = {
     TranslationKeys.MUNICIPALITY: "Omavalitsus",
     TranslationKeys.DUE: "Tähtaeg",
     TranslationKeys.TOGGLE_PASSWORD: "Näita parooli",
+    TranslationKeys.LOGIN_SUBTITLE: "Logi sisse oma Kavitro kontoga",
+    TranslationKeys.LOGIN_LANGUAGE_TOOLTIP: "Sisselogimisakna keel. Pärast sisselogimist kehtib Kavitro konto keel.",
     TranslationKeys.NO_PROJECT_LOADED_TITLE: "Ühtegi projekti pole avatud",
     TranslationKeys.NO_PROJECT_LOADED_MESSAGE: "Kavitro plugnin nõuab QGIS projektifaili, et töötada. Palun ava või loo uus projekt.",
     TranslationKeys.PROJECT_FOLDER_CREATE_CONFIRM: "Ettevalmistatud struktuuriga projektikausta loomine on mõeldud eelkõige uutele projektidele. Kontrolli, et samasisulist kausta pole juba loodud.\n\nMallkausta sisu kopeeritakse järgmisse asukohta.\n\nLähtekaust:\n{source}\n\nSihtkaust:\n{destination}\n\nKontrolli sihttee üle. Kas jätkata?",

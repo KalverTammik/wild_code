@@ -33,6 +33,11 @@ def apply_account_language(language, settings_service=None) -> Optional[str]:
     return code
 
 
+def choose_language(language, settings_service=None) -> Optional[str]:
+    """The sign-in window's choice: applies at once and is remembered until the account language arrives."""
+    return apply_account_language(language, settings_service)
+
+
 def fetch_account_language(query_loader=None, api_client=None) -> Optional[str]:
     """Read the signed-in account's language from the server; None when it cannot be read."""
     try:

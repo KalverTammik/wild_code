@@ -1,23 +1,28 @@
 
 from qgis.PyQt.QtCore import pyqtSignal, Qt
-from .widgets.FooterWidget import FooterWidget
+from qgis.PyQt.QtGui import QPixmap
 from qgis.PyQt.QtWidgets import (
-    QDialog, QVBoxLayout, QLabel, QLineEdit, QPushButton, QHBoxLayout
+    QButtonGroup, QDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QVBoxLayout
 )
+from qgis.core import Qgis
 
 from .ui.theme_manager import ThemeManager
+from .constants.file_paths import ConfigPaths
 from .constants.module_icons import IconNames
 from .constants.button_props import ButtonVariant, ButtonSize
-from .languages.language_manager import LanguageManager
-from .languages.language_preference import adopt_account_language
+from .languages.language_manager import SUPPORTED_LANGUAGES, LanguageManager, get_current_language
+from .languages.language_preference import adopt_account_language, choose_language
 from .utils.SessionManager import SessionManager
-#import tranlation keys
 from .languages.translation_keys import TranslationKeys, DialogLabels
 from .python.api_client import APIClient
 from .python.GraphQLQueryLoader import GraphQLQueryLoader
 from .utils.api_error_handling import ApiErrorKind, parse_tagged_message
 from .constants.module_names import Module
 from .ui.session_storage_warning import show_storage_warning
+
+DIALOG_WIDTH = 360
+LOGO_SIZE = 44
+
 
 class LoginDialog(QDialog):
     loginSuccessful = pyqtSignal(str, dict)
@@ -31,8 +36,8 @@ class LoginDialog(QDialog):
         self._authenticating = False
         self._step = self._PASSWORD_STEP
         self.lang = LanguageManager()
-        # The window must grow with a wrapped error message, not clip it.
-        self.setMinimumSize(300, 400)
+        # Fixed width, height from the content: a wrapped error message grows the window instead of clipping.
+        self.setFixedWidth(DIALOG_WIDTH)
 
         ThemeManager.set_initial_theme(
             self,
@@ -40,109 +45,179 @@ class LoginDialog(QDialog):
             qss_files=ThemeManager.login_bundle()
         )
 
-        layout = QVBoxLayout()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 14)
+        layout.setSpacing(0)
+        layout.addLayout(self._build_heading())
+        layout.addSpacing(20)
 
         self.username_label = QLabel()
         self.username_label.setObjectName(DialogLabels.USERNAME_LABEL)
-        layout.addWidget(self.username_label)
         self.username_input = QLineEdit()
         self.username_input.setObjectName("usernameInput")
         self.username_input.textChanged.connect(self.clear_validation_state)
-        layout.addWidget(self.username_input)
+        self._add_field(layout, self.username_label, self.username_input)
+        layout.addSpacing(12)
 
         self.password_label = QLabel()
         self.password_label.setObjectName(DialogLabels.PASSWORD_LABEL)
-        layout.addWidget(self.password_label)
-        password_row = QHBoxLayout()
         self.password_input = QLineEdit()
         self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
         self.password_input.setObjectName("passwordInput")
         self.password_input.returnPressed.connect(self.authenticate_user)
         self.password_input.textChanged.connect(self.clear_validation_state)
-        password_row.addWidget(self.password_input)
-        self.toggle_password_button = QPushButton()
-        self.toggle_password_button.setObjectName("togglePasswordButton")
-        self.toggle_password_button.setIcon(ThemeManager.get_qicon(icon_name=IconNames.ICON_EYE))
-        self.toggle_password_button.setCheckable(True)
-        self.toggle_password_button.setAutoDefault(False)
-        self.toggle_password_button.setDefault(False)
-        self.toggle_password_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.toggle_password_button.setToolTip(self.lang.translate(TranslationKeys.TOGGLE_PASSWORD))
-        self.toggle_password_button.setProperty("variant", ButtonVariant.GHOST)
-        self.toggle_password_button.setProperty("btnSize", ButtonSize.SMALL)
-        self.toggle_password_button.clicked.connect(self.toggle_password_visibility)
-        password_row.addWidget(self.toggle_password_button, alignment=Qt.AlignmentFlag.AlignRight)
-        layout.addLayout(password_row)
+        # The eye sits inside the field, so both fields line up at the same width.
+        self.toggle_password_action = self.password_input.addAction(
+            ThemeManager.get_qicon(icon_name=IconNames.ICON_EYE),
+            QLineEdit.ActionPosition.TrailingPosition,
+        )
+        self.toggle_password_action.setCheckable(True)
+        self.toggle_password_action.toggled.connect(self.toggle_password_visibility)
+        self._add_field(layout, self.password_label, self.password_input)
 
         self.mfa_code_label = QLabel()
         self.mfa_code_label.setWordWrap(True)
-        layout.addWidget(self.mfa_code_label)
+        self.mfa_code_label.setContentsMargins(0, 12, 0, 4)  # in the label, so it goes away with it
+        self.mfa_code_label.setProperty("role", "fieldLabel")
         self.mfa_code_input = QLineEdit()
         self.mfa_code_input.setObjectName("mfaCodeInput")
         self.mfa_code_input.textChanged.connect(self._clear_mfa_validation_state)
         self.mfa_code_input.returnPressed.connect(self.verify_mfa_code)
+        layout.addWidget(self.mfa_code_label)
         layout.addWidget(self.mfa_code_input)
 
         self.errorLabel = QLabel("")
-        self.errorLabel.setObjectName(TranslationKeys.ERROR)
+        self.errorLabel.setObjectName("errorLabel")
         self.errorLabel.setWordWrap(True)
+        self.errorLabel.setContentsMargins(0, 10, 0, 0)
         self.errorLabel.hide()
         layout.addWidget(self.errorLabel)
+        layout.addSpacing(18)
 
-
-        self.login_button = QPushButton()
-        self.login_button.setProperty("variant", ButtonVariant.PRIMARY)
-        self.login_button.setProperty("btnSize", ButtonSize.LARGE)
-        self.login_button.setAutoDefault(True)
-        self.login_button.setDefault(True)
-        self.login_button.clicked.connect(self.authenticate_user)
-
-        self.mfa_back_button = QPushButton()
-        self.mfa_back_button.setProperty("variant", ButtonVariant.GHOST)
-        self.mfa_back_button.setProperty("btnSize", ButtonSize.LARGE)
-        self.mfa_back_button.setAutoDefault(False)
-        self.mfa_back_button.setDefault(False)
-        self.mfa_back_button.clicked.connect(self.show_password_step)
-
-        self.mfa_verify_button = QPushButton()
-        self.mfa_verify_button.setProperty("variant", ButtonVariant.PRIMARY)
-        self.mfa_verify_button.setProperty("btnSize", ButtonSize.LARGE)
-        self.mfa_verify_button.setAutoDefault(True)
-        self.mfa_verify_button.setDefault(False)
-        self.mfa_verify_button.clicked.connect(self.verify_mfa_code)
-
+        self.login_button = self._new_button(ButtonVariant.PRIMARY, self.authenticate_user, default=True)
+        self.mfa_back_button = self._new_button(ButtonVariant.GHOST, self.show_password_step)
+        self.mfa_verify_button = self._new_button(ButtonVariant.PRIMARY, self.verify_mfa_code)
         button_layout = QHBoxLayout()
-        button_layout.addStretch()
-        button_layout.addWidget(self.mfa_back_button)
-        button_layout.addWidget(self.login_button)
-        button_layout.addWidget(self.mfa_verify_button)
+        button_layout.setSpacing(8)
+        button_layout.addWidget(self.mfa_back_button, 1)
+        button_layout.addWidget(self.login_button, 1)
+        button_layout.addWidget(self.mfa_verify_button, 1)
         layout.addLayout(button_layout)
+        layout.addSpacing(14)
 
-        self.footer_widget = FooterWidget(show_left=False, show_right=True)
-        layout.addWidget(self.footer_widget)
+        self.version_label = QLabel(self._version_text())
+        self.version_label.setObjectName("loginVersionLabel")
+        self.version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.version_label)
 
-        self.toggle_password_button.setStyleSheet("")
-        self.login_button.setStyleSheet("")
-        self.mfa_back_button.setStyleSheet("")
-        self.mfa_verify_button.setStyleSheet("")
-
-        self.setLayout(layout)
         self._retranslate()
         self._apply_step()
 
+    def _build_heading(self) -> QHBoxLayout:
+        """Logo, name and a line on what to do, with the language choice at the right."""
+        heading = QHBoxLayout()
+        heading.setSpacing(12)
+
+        self.logo_label = QLabel()
+        self.logo_label.setObjectName("loginLogo")
+        self.logo_label.setFixedSize(LOGO_SIZE, LOGO_SIZE)
+        ratio = self.devicePixelRatioF()
+        logo = QPixmap(IconNames.get_icon(IconNames.KAVITRO_ICON_LARGE))
+        if not logo.isNull():
+            logo = logo.scaled(
+                round(LOGO_SIZE * ratio), round(LOGO_SIZE * ratio),
+                Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
+            )
+            logo.setDevicePixelRatio(ratio)
+            self.logo_label.setPixmap(logo)
+        heading.addWidget(self.logo_label, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        self.title_label = QLabel()  # the product name; the version line below says DEV
+        self.title_label.setObjectName("loginTitle")
+        self.subtitle_label = QLabel()
+        self.subtitle_label.setObjectName("loginSubtitle")
+        self.subtitle_label.setWordWrap(True)
+        titles.addWidget(self.title_label)
+        titles.addWidget(self.subtitle_label)
+        heading.addLayout(titles, 1)
+
+        languages = QHBoxLayout()
+        languages.setSpacing(0)
+        self.language_group = QButtonGroup(self)
+        self.language_group.setExclusive(True)
+        self.language_buttons = {}
+        current = get_current_language()
+        for index, code in enumerate(SUPPORTED_LANGUAGES):
+            button = QPushButton(code.upper())
+            button.setObjectName("loginLanguageButton")
+            button.setProperty("segment", "first" if index == 0 else "last" if index == len(SUPPORTED_LANGUAGES) - 1 else "middle")
+            button.setCheckable(True)
+            button.setChecked(code == current)
+            button.setAutoDefault(False)
+            button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.clicked.connect(lambda _checked=False, c=code: self.change_language(c))
+            self.language_group.addButton(button)
+            self.language_buttons[code] = button
+            languages.addWidget(button)
+        heading.addLayout(languages)
+        heading.setAlignment(languages, Qt.AlignmentFlag.AlignTop)
+        return heading
+
+    @staticmethod
+    def _add_field(layout: QVBoxLayout, label: QLabel, field: QLineEdit) -> None:
+        label.setProperty("role", "fieldLabel")
+        layout.addWidget(label)
+        layout.addSpacing(4)
+        layout.addWidget(field)
+
+    @staticmethod
+    def _new_button(variant: str, on_click, *, default: bool = False) -> QPushButton:
+        button = QPushButton()
+        button.setProperty("variant", variant)
+        button.setProperty("btnSize", ButtonSize.LARGE)
+        button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        button.setAutoDefault(default)
+        button.setDefault(default)
+        button.clicked.connect(on_click)
+        return button
+
+    @staticmethod
+    def _version_text() -> str:
+        suffix = " DEV" if ConfigPaths.IS_DEV else ""
+        return f"QGIS {Qgis.QGIS_VERSION} · Plugin v{ConfigPaths.PLUGIN_VERSION}{suffix}"
+
+    def _fit_height(self) -> None:
+        """Grow or shrink to the content after a message or a step appears; the width stays."""
+        self.layout().activate()
+        self.adjustSize()
 
     def _retranslate(self) -> None:
         self.setWindowTitle(self.lang.translate(TranslationKeys.LOGIN_BUTTON))
+        self.title_label.setText(self.lang.translate(TranslationKeys.KAVITRO_PLUGIN_TITLE))
+        self.subtitle_label.setText(self.lang.translate(TranslationKeys.LOGIN_SUBTITLE))
+        language_tip = self.lang.translate(TranslationKeys.LOGIN_LANGUAGE_TOOLTIP)
+        for button in self.language_buttons.values():
+            button.setToolTip(language_tip)
         self.username_label.setText(self.lang.translate(DialogLabels.USERNAME_LABEL))
         self.password_label.setText(self.lang.translate(DialogLabels.PASSWORD_LABEL))
         self.login_button.setText(self.lang.translate(TranslationKeys.LOGIN_BUTTON))
-        self.toggle_password_button.setToolTip(self.lang.translate(TranslationKeys.TOGGLE_PASSWORD))
+        self.toggle_password_action.setToolTip(self.lang.translate(TranslationKeys.TOGGLE_PASSWORD))
         self.mfa_code_label.setText(self.lang.translate(TranslationKeys.MFA_CODE_PROMPT))
         self.mfa_verify_button.setText(self.lang.translate(TranslationKeys.MFA_VERIFY_BUTTON))
         self.mfa_back_button.setText(self.lang.translate(TranslationKeys.MFA_BACK_BUTTON))
 
-    def toggle_password_visibility(self):
-        if self.toggle_password_button.isChecked():
+    def change_language(self, language: str) -> None:
+        """Show the window in the chosen language; the account language replaces it after sign-in."""
+        if choose_language(language) is None:
+            return
+        self._retranslate()
+        self._fit_height()
+
+    def toggle_password_visibility(self, _checked=False):
+        if self.toggle_password_action.isChecked():
             self.password_input.setEchoMode(QLineEdit.EchoMode.Normal)
         else:
             self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
@@ -150,11 +225,17 @@ class LoginDialog(QDialog):
     def clear_validation_state(self):
         self._set_field_error(self.username_input, False)
         self._set_field_error(self.password_input, False)
-        self.errorLabel.hide()
+        self._hide_error()
 
     def _clear_mfa_validation_state(self):
         self._set_field_error(self.mfa_code_input, False)
+        self._hide_error()
+
+    def _hide_error(self) -> None:
+        if self.errorLabel.isHidden():
+            return
         self.errorLabel.hide()
+        self._fit_height()
 
     def _set_field_error(self, field, is_error: bool) -> None:
         field.setProperty("validationState", "error" if is_error else "")
@@ -167,30 +248,35 @@ class LoginDialog(QDialog):
         self._set_field_error(self.password_input, password)
         self.errorLabel.setText(message)
         self.errorLabel.show()
+        self._fit_height()
 
     def _show_mfa_error(self, message: str, *, code=False) -> None:
         self._set_field_error(self.mfa_code_input, code)
         self.errorLabel.setText(message)
         self.errorLabel.show()
+        self._fit_height()
 
     def _apply_step(self) -> None:
         is_mfa = self._step == self._MFA_STEP
         self.username_input.setReadOnly(is_mfa)
         self.password_input.setReadOnly(is_mfa)
-        self.toggle_password_button.setEnabled(not is_mfa and not self._authenticating)
+        self.toggle_password_action.setEnabled(not is_mfa and not self._authenticating)
         self.mfa_code_label.setVisible(is_mfa)
         self.mfa_code_input.setVisible(is_mfa)
+        for button in self.language_buttons.values():
+            button.setEnabled(not is_mfa)
         self.mfa_back_button.setVisible(is_mfa)
         self.mfa_verify_button.setVisible(is_mfa)
         self.login_button.setVisible(not is_mfa)
         self.login_button.setDefault(not is_mfa)
         self.mfa_verify_button.setDefault(is_mfa)
         self._set_authenticating(self._authenticating)
+        self._fit_height()
 
     def _set_authenticating(self, authenticating: bool) -> None:
         self._authenticating = bool(authenticating)
         enabled = not self._authenticating
-        self.toggle_password_button.setEnabled(enabled and self._step == self._PASSWORD_STEP)
+        self.toggle_password_action.setEnabled(enabled and self._step == self._PASSWORD_STEP)
         self.login_button.setEnabled(enabled)
         self.mfa_back_button.setEnabled(enabled)
         self.mfa_verify_button.setEnabled(enabled)
@@ -198,7 +284,7 @@ class LoginDialog(QDialog):
     def _show_mfa_step(self) -> None:
         self.clear_validation_state()
         self._set_field_error(self.mfa_code_input, False)
-        self.toggle_password_button.setChecked(False)
+        self.toggle_password_action.setChecked(False)
         self.password_input.setEchoMode(QLineEdit.EchoMode.Password)
         self._step = self._MFA_STEP
         self._apply_step()

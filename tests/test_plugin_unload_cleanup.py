@@ -205,6 +205,12 @@ class PluginUnloadTest(WorkerCase):
         received.assert_not_called()
         failed.assert_not_called()
 
+    def test_unload_closes_the_map_panel_even_without_the_window(self) -> None:
+        with patch.object(main_module.MapCanvasPanel, "close_active") as close_panel:
+            self.plugin.unload()
+
+        close_panel.assert_called_once_with()
+
     def test_unload_twice_is_safe(self) -> None:
         self.register_pending_login()
         with patch.object(main_module, "QAction") as action_class:
