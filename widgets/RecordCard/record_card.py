@@ -77,7 +77,10 @@ class RecordCard(QFrame):
         self._build_widgets(item_id)
         self._build_frame()
         self.apply_rules(WIDE)
-        self.retheme()
+        # The contact tiles and the tags styled themselves when they were built; theming them again here
+        # rebuilt every tile and chip a second time (about a fifth of a card's build time).
+        self._retheme_parts(self.date_block, self.members, self.actions, self.extra_info)
+        self._restyle()
 
     @property
     def item_id(self) -> str:
@@ -260,12 +263,15 @@ class RecordCard(QFrame):
 
     def retheme(self) -> None:
         # Parts that carry a stylesheet of their own first: the card's colours lie over some of them.
-        for part in (self.date_block, self.contact_tiles, self.tags_view, self.members,
-                     self.actions, self.extra_info):
-            retheme = getattr(part, "retheme", None)
-            if callable(retheme):
-                retheme()
+        self._retheme_parts(self.date_block, self.contact_tiles, self.tags_view, self.members,
+                            self.actions, self.extra_info)
         self._restyle()
+
+    @staticmethod
+    def _retheme_parts(*parts) -> None:
+        for part in parts:
+            if part is not None:
+                part.retheme()
 
     def _restyle(self) -> None:
         tones = self.tones = self._read_tones()

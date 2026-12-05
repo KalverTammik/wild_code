@@ -132,6 +132,10 @@ class ListControls(QWidget):
 
 class ListView(QObject):
     changed = pyqtSignal()
+    # New cards built per timer tick. A card takes tens of milliseconds to build, so a page built in one
+    # go froze the list; between ticks the user can scroll and click.
+    CARDS_PER_TICK = 2
+    TICK_MS = 16
 
     def __init__(self, owner):
         super().__init__(owner)
@@ -143,7 +147,7 @@ class ListView(QObject):
         self.closed_groups = set()
         self._render_timer = QTimer(self)
         self._render_timer.setSingleShot(True)
-        self._render_timer.timeout.connect(self.render)
+        self._render_timer.timeout.connect(self._render_step)
         self._anchor_timer = QTimer(self)
         self._anchor_timer.setSingleShot(True)
         self._anchor_timer.timeout.connect(self._restore_anchor)
@@ -168,7 +172,7 @@ class ListView(QObject):
         else:
             self.items[key] = item
         if not self._render_timer.isActive():
-            self._render_timer.start(16)
+            self._render_timer.start(self.TICK_MS)
 
     def clear(self):
         self._render_timer.stop()
@@ -217,8 +221,18 @@ class ListView(QObject):
         if key not in self.closed_groups and self.owner._activated:
             self.owner._initial_autofill_tick()
 
-    def render(self, preserve_anchor=True):
+    def _render_step(self):
+        """A timer tick: build at most CARDS_PER_TICK new cards; the next tick builds the rest."""
+        self.render(new_card_budget=self.CARDS_PER_TICK)
+
+    def render(self, preserve_anchor=True, new_card_budget=None):
+        """Place the cards and headings in their groups and order.
+
+        `new_card_budget` limits how many new cards this call builds; the records left without a card
+        get one on the next timer tick. None builds them all (a regrouping or a direct call).
+        """
         self._render_timer.stop()
+        waiting = False
         owner = self.owner
         viewport = owner.scroll_area.viewport()
         self._anchor = None
@@ -255,8 +269,15 @@ class ListView(QObject):
                     if card is None:
                         # Reuse an existing instance when the grouping changes.
                         reusable = next((old_key for old_key in old_cards if old_key[1] == key[1]), None)
-                        card = old_cards.pop(reusable) if reusable is not None else ModuleCardFactory.create_item_card(
-                            item, module_name=owner.module_key)
+                        if reusable is not None:
+                            card = old_cards.pop(reusable)
+                        elif new_card_budget is not None and new_card_budget <= 0:
+                            waiting = True  # built on the next tick, in this same place
+                            continue
+                        else:
+                            card = ModuleCardFactory.create_item_card(item, module_name=owner.module_key)
+                            if new_card_budget is not None:
+                                new_card_budget -= 1
                     self.cards[key] = card
                     card._item_update_handler = owner._on_list_item_updated
                     if owner.feed_layout.indexOf(card) != position:
@@ -272,6 +293,8 @@ class ListView(QObject):
                 self._anchor_timer.start(0)
         finally:
             owner._ignore_scroll_event = previous_guard
+        if waiting:
+            self._render_timer.start(self.TICK_MS)
         self._sticky_timer.start(0)  # once the headings have their new places
         self.changed.emit()
 

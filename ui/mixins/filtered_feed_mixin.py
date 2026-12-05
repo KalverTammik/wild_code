@@ -318,6 +318,10 @@ class FilteredFeedMixin:
     def _is_filled_plus_one(self) -> bool:
         if self._list_view is not None and self._list_view.all_collapsed:
             return True
+        if self._list_view is not None and self._list_view._render_timer.isActive():
+            # Cards are still being built a few per tick: wait for them before handing over more records,
+            # or every buffered record gets a card although the view is already full.
+            return True
         return super()._is_filled_plus_one()
 
     def _on_scroll_value(self, value: int) -> None:

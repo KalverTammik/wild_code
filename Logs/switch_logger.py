@@ -15,6 +15,10 @@ class SwitchLogger:
 
     _log_path: str | None = None
     _session_id: int | None = None
+    # One handle per log file: opening the file for every line cost about 5 ms on Windows (virus scan),
+    # and the feed logs on every scroll step.
+    _handle = None
+    _handle_path: str | None = None
 
     @staticmethod
     def _base_dir() -> str:
@@ -68,6 +72,7 @@ class SwitchLogger:
     @staticmethod
     def start_session() -> str | None:
         """Create a new log file for this plugin activation."""
+        SwitchLogger.close()  # Windows cannot remove an old log while it is still open
         try:
             SwitchLogger._migrate_legacy_logs()
             logs_dir = SwitchLogger._logs_dir()
@@ -98,22 +103,11 @@ class SwitchLogger:
                         break
                     suffix += 1
             SwitchLogger._log_path = path
-            SwitchLogger._ensure_tracemalloc()
             SwitchLogger.log("session_start", extra={"file": filename})
             return path
         except Exception:
             print("[SwitchLogger] Failed to start session", file=sys.stderr)
             return None
-
-    @staticmethod
-    def _ensure_tracemalloc() -> None:
-        try:
-            import tracemalloc
-
-            if not tracemalloc.is_tracing():
-                tracemalloc.start(10)
-        except Exception:
-            print("[SwitchLogger] Failed to start tracemalloc", file=sys.stderr)
 
     @staticmethod
     def _format_line(event: str, *, module: str | None = None, extra: dict | None = None) -> str:
@@ -133,7 +127,27 @@ class SwitchLogger:
             return
         try:
             line = SwitchLogger._format_line(event, module=module, extra=extra)
-            with open_private_log(path) as fh:
-                fh.write(line + "\n")
+            handle = SwitchLogger._writer(path)
+            handle.write(line + "\n")
+            handle.flush()  # a crash right after still leaves the line in the file
         except Exception:
             print("[SwitchLogger] write failed", file=sys.stderr)
+
+    @staticmethod
+    def _writer(path: str):
+        """The open handle of `path`; a new path (a new session, or a test's file) gets a new handle."""
+        if SwitchLogger._handle is None or SwitchLogger._handle_path != path:
+            SwitchLogger.close()
+            SwitchLogger._handle = open_private_log(path)
+            SwitchLogger._handle_path = path
+        return SwitchLogger._handle
+
+    @staticmethod
+    def close() -> None:
+        """Close the log file; the next line opens it again."""
+        handle, SwitchLogger._handle, SwitchLogger._handle_path = SwitchLogger._handle, None, None
+        if handle is not None:
+            try:
+                handle.close()
+            except OSError:
+                print("[SwitchLogger] close failed", file=sys.stderr)

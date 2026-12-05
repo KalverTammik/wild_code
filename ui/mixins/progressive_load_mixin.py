@@ -9,7 +9,6 @@ Consumer must define / provide:
 - _activated flag (TokenMixin)
 """
 from qgis.PyQt.QtCore import QTimer
-from ...Logs.switch_logger import SwitchLogger
 
 class ProgressiveLoadMixin:
     PREFETCH_PX: int = 300
@@ -42,7 +41,6 @@ class ProgressiveLoadMixin:
             return
         if not self._activated:
             return
-        SwitchLogger.log("scroll_value", extra={"value": value})
         scroll_area = self.scroll_area  # type: ignore[attr-defined]
         feed_logic = self.feed_logic  # type: ignore[attr-defined]
         if not scroll_area or not feed_logic:
@@ -82,7 +80,6 @@ class ProgressiveLoadMixin:
         if not self._activated:
             self._autofill_ticks = 0
             return
-        SwitchLogger.log("autofill_tick", extra={"ticks": self._autofill_ticks})
         engine = self.feed_load_engine  # type: ignore[attr-defined]
         feed_logic = self.feed_logic  # type: ignore[attr-defined]
         if not engine or not feed_logic:

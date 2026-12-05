@@ -44,7 +44,9 @@ class HttpErrorSourceSecurityTest(unittest.TestCase):
                 source = (ROOT / relative_path).read_text(encoding="utf-8")
                 self.assertIn("ensure_private_directory", source)
                 self.assertIn("harden_private_file", source)
-                self.assertIn("with open_private_log(path) as fh:", source)
+                # Every log file is opened through the private-permission helper (the switch log keeps
+                # its handle open for the session, so it is not a `with` block there).
+                self.assertIn("open_private_log(path)", source)
                 self.assertNotIn('with open(path, "a", encoding="utf-8")', source)
 
 

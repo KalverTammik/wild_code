@@ -18,7 +18,7 @@ class UnifiedFeedLogic:
         module_name: str,
         query_name: str,
         *,
-        batch_size: int = 5,
+        batch_size: int = 20,
         root_field: Optional[str] = None,
         map_node: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
     ) -> None:
@@ -42,7 +42,9 @@ class UnifiedFeedLogic:
         self.root_field: str = root_field or inferred
 
         self.map_node = map_node
-        self.batch_size: int = int(batch_size) if batch_size else 5
+        # A page of 20: a page of 5 took 10 requests (each with its pacing and worker) for 50 cards. The list
+        # builds the cards a few per tick and only as far as the view is filled, so a larger page costs no freeze.
+        self.batch_size: int = int(batch_size) if batch_size else 20
 
         # Pagination & state
         self.end_cursor: Optional[str] = None

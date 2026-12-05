@@ -1,7 +1,6 @@
 from collections import deque
 
-from qgis.PyQt.QtCore import QTimer, QCoreApplication
-from ..Logs.switch_logger import SwitchLogger
+from qgis.PyQt.QtCore import QTimer
 
 
 class FeedLoadEngine:
@@ -89,35 +88,25 @@ class FeedLoadEngine:
 
     # -------------------- Scheduling --------------------
     def schedule_load(self):
-    # Debug print removed
-        SwitchLogger.log("feed_schedule_load", extra={"pending": self._load_pending, "loading": self._is_loading})
         if not self._is_active():
-            SwitchLogger.log("feed_schedule_blocked_inactive")
             return
         if self._load_pending or self._is_loading:
-            SwitchLogger.log("feed_schedule_blocked_busy")
             return
         self._load_pending = True
         token = self._current_token()
         QTimer.singleShot(self.debounce_ms, lambda t=token: self._load_next_batch_guarded(t))
 
     def _load_next_batch_guarded(self, token: int | None = None):
-    # Debug print removed
         self._load_pending = False
-        SwitchLogger.log("feed_load_guarded_start")
         if not self._is_token_active(token):
-            SwitchLogger.log("feed_load_guarded_inactive_token")
             self._is_loading = False
             return
         self._is_loading = True
-    # Debug print removed
         if not callable(self.load_next_batch):
             raise TypeError(
                 "FeedLoadEngine: load_next_batch is not callable. Did you pass a valid function? Value: {}".format(self.load_next_batch)
             )
         new_items = self.load_next_batch() or []
-        SwitchLogger.log("feed_load_guarded_done", extra={"count": len(new_items)})
-    # Debug print removed
         self.accept_batch(new_items, token=token)
         self._is_loading = False
 
@@ -150,10 +139,8 @@ class FeedLoadEngine:
 
     # -------------------- Progressive insert --------------------
     def _start_progressive_insert(self, token: int | None = None):
-    # Debug print removed
         if not self.buffer:
             return
-        SwitchLogger.log("feed_insert_start", extra={"buffer": len(self.buffer)})
         # On the very first batch, insert a larger chunk immediately to avoid perceived slowness
         if self._first_batch_fast:
             self._first_batch_fast = False
@@ -178,12 +165,10 @@ class FeedLoadEngine:
         if not self.buffer:
             # Buffer drained: allow another fetch if upstream has more
             self._auto_drip_running = False
-            SwitchLogger.log("feed_drip_end_empty")
             self._request_next_batch_on_drain()
             return
         if not self._is_token_active(token):
             self._auto_drip_running = False
-            SwitchLogger.log("feed_drip_end_inactive_token")
             return
         ui = self.parent_ui
         # If UI says viewport is filled+1, stop auto-dripping for now
@@ -203,15 +188,11 @@ class FeedLoadEngine:
             self._request_next_batch_on_drain()
 
     def _progressive_insert_next(self):
-    # Debug print removed
         if not self.buffer:
-            # Debug print removed
             return
         if not callable(self.progressive_insert_func):
-            # Debug print removed
             return
         item = self.buffer.popleft()
-    # Debug print removed
     # (Dedupe removed here; handled solely in ModuleBaseUI during actual insertion
     # to prevent double-marking and early duplicate skips.)
         # Guard scroll handler re-entry while inserting programmatically
@@ -223,7 +204,6 @@ class FeedLoadEngine:
         finally:
             if ui:
                 ui._ignore_scroll_event = False
-        QCoreApplication.processEvents()
 
         # If buffer is low, we may prefetch; UI still governs when to render them
         if self._should_prefetch():

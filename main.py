@@ -61,6 +61,7 @@ class WildCodePlugin:
             stop_all_workers()
             GeometryEditController.close_all()  # their temporary layers must not outlive the plugin
             cleanup_external_temp_files()  # never raises; files still open elsewhere are kept
+            SwitchLogger.close()  # a reloaded plugin starts a new log; this one must not stay open
         finally:
             try:
                 if self.action is not None:
