@@ -132,3 +132,6 @@ Temporary/
 
 # Local development tools (design lab): this machine only
 dev_tools/
+
+# QGIS writes its default style database into the working folder when tests or scripts build layers
+symbology-style.db
