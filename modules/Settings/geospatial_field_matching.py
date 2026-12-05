@@ -58,7 +58,7 @@ class GeospatialFieldMatchingMixin:
         try:
             target_type = target_field.type()
             source_type = source_field.type()
-        except (AttributeError, RuntimeError):
+        except RuntimeError:  # the field's C++ object was already deleted
             return False
 
         integer_types = {

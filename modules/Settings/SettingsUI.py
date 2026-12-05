@@ -65,7 +65,6 @@ class SettingsModule(TokenMixin, QWidget):
         self._user_fetch_worker = None
         self._user_fetch_token = None
         self._pending_focus_module = None
-        self.user_payload = None
         self.setup_ui()
         # Centralized theming
         self.retheme_settings()
@@ -90,7 +89,7 @@ class SettingsModule(TokenMixin, QWidget):
         root.addWidget(self.scroll_area)
 
         # Add one User card first
-        user_card = self._build_user_setup_card(payload=self.user_payload)
+        user_card = self._build_user_setup_card()
         self._cards.append(user_card)
         self.cards_layout.insertWidget(0, user_card)
 
@@ -132,8 +131,8 @@ class SettingsModule(TokenMixin, QWidget):
         root.addWidget(self._footer_frame)
         self._footer_frame.setVisible(False)
 
-    def _build_user_setup_card(self, payload=None) -> QWidget:
-        card = UserSettingsCard(self.lang_manager, payload)
+    def _build_user_setup_card(self) -> QWidget:
+        card = UserSettingsCard(self.lang_manager)
         card.setObjectName("SetupCard")
         card.setProperty("cardTone", "user")
         card.preferredModuleChanged.connect(self._user_preferred_module_changed)
@@ -248,7 +247,6 @@ class SettingsModule(TokenMixin, QWidget):
 
     def _on_user_payload_ready(self, payload: dict):
         user_data = payload or {}
-        self.user_payload = user_data
 
         self._update_user_header(user_data)
 
@@ -384,7 +382,7 @@ class SettingsModule(TokenMixin, QWidget):
         self._cards.extend(self._module_cards.values())
 
         if self._project_base_layers_card is not None:
-            self._on_geospatial_mode_changed(self._project_base_layers_card._pend_setup_mode == self._project_base_layers_card.SETUP_MODE_GEOSPATIAL)
+            self._on_geospatial_mode_changed(self._project_base_layers_card.is_geospatial_mode_pending())
         self._sync_property_management_card()
         # Activation may keep or reload card state and _on_user_payload_ready just cleared the footer:
         # recompute it from the cards now instead of waiting for their deferred pendingChanged.
@@ -610,10 +608,7 @@ class SettingsModule(TokenMixin, QWidget):
         """Check if any module cards have pending changes."""
         if self._project_base_layers_card is not None and self._project_base_layers_card.has_pending_changes():
             return True
-        for card in self._module_cards.values():
-            if card.has_pending_changes():
-                return True
-        return False
+        return any(card.has_pending_changes() for card in self._module_cards.values())
 
 
     def confirm_navigation_away(self, parent=None) -> bool:

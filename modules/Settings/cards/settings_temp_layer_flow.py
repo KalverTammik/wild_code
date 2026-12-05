@@ -141,7 +141,7 @@ class SettingsTempLayerMixin:
     def _ask_temp_layer_name(self, flow: TempLayerFlow) -> str | None:
         """The trimmed name the user typed, or None when cancelled or left blank (blank warns)."""
         translate = self.lang_manager.translate
-        default_name = self._pend_element_name or self._orig_element_name or flow.helper.DEFAULT_LAYER_NAME
+        default_name = self._element_layer.pending or self._element_layer.original or flow.helper.DEFAULT_LAYER_NAME
         layer_name, ok = ModernMessageDialog.get_text_modern(
             translate(flow.prompt_title),
             translate(flow.prompt_label),
@@ -271,9 +271,9 @@ class SettingsTempLayerMixin:
             translate(TranslationKeys.ERROR),
             translate(flow.create_failed).format(
                 name=(
-                    MapHelpers.layer_name_from_id(self._pend_element_name or self._orig_element_name)
-                    or self._pend_element_name
-                    or self._orig_element_name
+                    MapHelpers.layer_name_from_id(self._element_layer.pending or self._element_layer.original)
+                    or self._element_layer.pending
+                    or self._element_layer.original
                     or flow.helper.DEFAULT_LAYER_NAME
                 ),
                 error=translate(TranslationKeys.SETTINGS_DETAILS_IN_LOG),

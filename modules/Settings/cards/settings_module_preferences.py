@@ -10,6 +10,7 @@ from ....constants.module_names import ModuleSupports
 from ....constants.setting_placeholders import SettingDialogPlaceholders
 from ....utils.FilterHelpers.FilterHelper import FilterHelper
 from ....utils.project_board_status_rules import ProjectBoardStatusRules
+from .pending_value import PendingValue
 
 # The statuses a project board shows as "not started". Stored as a module label, not as a preference list.
 NOT_STARTED_STATUSES = "not_started_statuses"
@@ -24,24 +25,14 @@ PREFERENCE_KINDS = (
 
 
 @dataclass
-class PreferenceSelection:
+class PreferenceSelection(PendingValue[set]):
     """The saved ids of one preference and the ids picked since."""
 
     original: set = field(default_factory=set)
     pending: set = field(default_factory=set)
 
-    def is_changed(self) -> bool:
-        return self.pending != self.original
-
     def load(self, ids: Iterable) -> None:
-        self.original = set(ids)
-        self.pending = set(self.original)
-
-    def commit(self) -> None:
-        self.original = set(self.pending)
-
-    def revert(self) -> None:
-        self.pending = set(self.original)
+        super().load(set(ids))
 
 
 class SettingsModulePreferencesMixin:
@@ -176,7 +167,7 @@ class SettingsModulePreferencesMixin:
 
     def _connect_preference_selection(self, widget, support_key: str) -> None:
         widget.selectionChanged.connect(
-            lambda texts=None, ids=None: self._on_preference_selection_changed(
+            lambda _texts=None, ids=None: self._on_preference_selection_changed(
                 support_key=support_key,
                 widget=widget,
                 ids=ids,

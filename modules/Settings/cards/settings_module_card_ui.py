@@ -202,7 +202,7 @@ class SettingsModuleCardUiMixin:
         )
         self._not_started_status_filter_widget = widget
         widget.selectionChanged.connect(
-            lambda texts=None, ids=None: self._on_not_started_status_selection_changed(widget=widget, ids=ids)
+            lambda _texts=None, ids=None: self._on_not_started_status_selection_changed(widget=widget, ids=ids)
         )
         return group
 
@@ -252,8 +252,8 @@ class SettingsModuleCardUiMixin:
                 val = label_def.get("value")
                 if val is None:
                     val = False if label_def.get("tool") == "checkBox" else ""
-                self._orig_label_values[key] = val
-                self._pend_label_values[key] = val
+                self._label_values.original[key] = val
+                self._label_values.pending[key] = val
         labels_widget.labelChanged.connect(self._on_label_changed)
         cl.addWidget(labels_widget)
 

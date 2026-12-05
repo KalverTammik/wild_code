@@ -14,11 +14,11 @@ from .GeospatialSetupDialog import GeospatialSetupDialog
 
 
 class SettingsBaseLayersGeospatialModeMixin:
-    """Mixed into SettingsProjectBaseLayersCard, whose __init__ creates _pend_setup_mode and
+    """Mixed into SettingsProjectBaseLayersCard, whose __init__ creates _setup_mode (a PendingValue) and
     whose _build_ui creates the Geospatial status label and button used here."""
 
     def _update_geospatial_mode_ui(self) -> None:
-        geospatial_active = self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL
+        geospatial_active = self.is_geospatial_mode_pending()
         mode_label = self.lang_manager.translate(
             TranslationKeys.SETTINGS_GEOSPATIAL_MODE_ACTIVE
             if geospatial_active
@@ -55,7 +55,7 @@ class SettingsBaseLayersGeospatialModeMixin:
 
     def _on_geospatial_button_clicked(self) -> None:
         try:
-            if self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL:
+            if self.is_geospatial_mode_pending():
                 self._ask_switch_to_manual_setup()
             else:
                 self._ask_geospatial_setup()
@@ -77,7 +77,7 @@ class SettingsBaseLayersGeospatialModeMixin:
         )
         if not switch_to_manual:
             return
-        self._pend_setup_mode = self.SETUP_MODE_MANUAL
+        self._setup_mode.pending = self.SETUP_MODE_MANUAL
         self._update_geospatial_mode_ui()
         self._update_controls_enabled()
         self._update_status()
@@ -88,7 +88,7 @@ class SettingsBaseLayersGeospatialModeMixin:
         dialog = GeospatialSetupDialog(lang_manager=self.lang_manager, parent=self)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        self._pend_setup_mode = self.SETUP_MODE_GEOSPATIAL
+        self._setup_mode.pending = self.SETUP_MODE_GEOSPATIAL
         self._update_geospatial_mode_ui()
         self._update_controls_enabled()
         self._update_status()

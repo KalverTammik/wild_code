@@ -26,7 +26,7 @@ class LayerTreePicker(QWidget):
 
     def __init__(self, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
-        self._project: Optional[QgsProject] = QgsProject.instance() if QgsProject else None
+        self._project: Optional[QgsProject] = QgsProject.instance()
         self._current_layer_id = ""
         self._allow_empty = False
         self._empty_text = ""
@@ -81,6 +81,10 @@ class LayerTreePicker(QWidget):
     def project(self):
         return self._project
 
+    def _active_project(self) -> QgsProject:
+        """The project set with setProject, or the open QGIS project when none (or None) was set."""
+        return self._project or QgsProject.instance()
+
     def setAllowEmptyLayer(self, allow: bool, text: str = "") -> None:  # noqa: N802
         self._allow_empty = bool(allow)
         self._empty_text = str(text or "")
@@ -107,10 +111,9 @@ class LayerTreePicker(QWidget):
         self.layerChanged.emit(layer)
 
     def currentLayer(self) -> QgsMapLayer | None:  # noqa: N802
-        project = self._project or (QgsProject.instance() if QgsProject else None)
-        if project is None or not self._current_layer_id:
+        if not self._current_layer_id:
             return None
-        return project.mapLayer(self._current_layer_id)
+        return self._active_project().mapLayer(self._current_layer_id)
 
     def retheme(self) -> None:
         self._apply_style()
@@ -186,8 +189,7 @@ class LayerTreePicker(QWidget):
             item.setData(0, Qt.ItemDataRole.UserRole, "")
             tree.addTopLevelItem(item)
 
-        project = self._project or (QgsProject.instance() if QgsProject else None)
-        root = project.layerTreeRoot() if project is not None else None
+        root = self._active_project().layerTreeRoot()
         if root is None:
             return
 
@@ -242,8 +244,7 @@ class LayerTreePicker(QWidget):
         layer_id = item.data(0, Qt.ItemDataRole.UserRole)
         if layer_id is None:
             return
-        project = self._project or (QgsProject.instance() if QgsProject else None)
-        layer = project.mapLayer(layer_id) if (project is not None and layer_id) else None
+        layer = self._active_project().mapLayer(layer_id) if layer_id else None
         self._close_popup()
         self.setLayer(layer)
 

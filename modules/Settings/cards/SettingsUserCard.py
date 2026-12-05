@@ -18,7 +18,7 @@ class UserSettingsCard(SettingsBaseCard):
     mapOverlayChanged = pyqtSignal(bool)
     mapSearchChanged = pyqtSignal(bool)
 
-    def __init__(self, lang_manager, payload=None):
+    def __init__(self, lang_manager):
         super().__init__(lang_manager, lang_manager.translate(TranslationKeys.USER), None)
 
         cw = self.content_widget()
@@ -277,7 +277,7 @@ class UserSettingsCard(SettingsBaseCard):
         # Single-selection behavior with ability to select none
         if checked:
             module_name = btn.property("moduleName")
-            for _module, cb in self._check_by_module.items():
+            for cb in self._check_by_module.values():
                 if cb is btn:
                     continue
                 if cb.isChecked():

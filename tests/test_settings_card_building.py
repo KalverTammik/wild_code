@@ -176,16 +176,6 @@ class BuildMissingCardsTest(_ContainerCase):
         # The failed card is still profiled, so a slow failure stays visible in the log.
         self.assertEqual(self.profile_events().count("settings_card_activate_profile"), 2)
 
-    def test_a_failing_activation_without_a_logger_does_not_stop_the_others(self) -> None:
-        def activate(card) -> None:
-            if card.module_key == "works":
-                raise ValueError("broken card")
-            self.activated.append(card.module_key)
-
-        self.build(["Works", "Project"], activate_card=activate, log_error=None)
-
-        self.assertEqual(self.activated, ["project"])
-
 
 class ActivateCardsWithProfileTest(_QtCase):
     def test_existing_cards_are_activated_in_order_and_profiled(self) -> None:
@@ -197,6 +187,7 @@ class ActivateCardsWithProfileTest(_QtCase):
             created_cards=cards,
             activate_card=activated.append,
             profile_log=profile,
+            log_error=Mock(),
         )
 
         self.assertEqual(activated, cards)
@@ -207,7 +198,7 @@ class ActivateCardsWithProfileTest(_QtCase):
         profile = Mock()
 
         SettingsCardBuildService.activate_cards_with_profile(
-            created_cards=[], activate_card=Mock(), profile_log=profile
+            created_cards=[], activate_card=Mock(), profile_log=profile, log_error=Mock()
         )
 
         profile.assert_not_called()

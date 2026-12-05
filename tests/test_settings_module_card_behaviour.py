@@ -164,8 +164,8 @@ class _TempLayerFlow:
         self.run_flow()
         self.assertEqual(self.text.call_args.args, (self.key("PROMPT_TITLE"), self.key("PROMPT_LABEL")))
         self.assertEqual(self.text.call_args.kwargs, {"text": self.helper.DEFAULT_LAYER_NAME})
-        self.card._orig_element_name = "orig"
-        self.card._pend_element_name = "pend"
+        self.card._element_layer.original = "orig"
+        self.card._element_layer.pending = "pend"
         self.run_flow()
         self.assertEqual(self.text.call_args.kwargs, {"text": "pend"})
         self.choice.assert_not_called()
@@ -283,7 +283,7 @@ class _TempLayerFlow:
             self.key("CREATE_FAILED") + str([("error", "T:settings_details_in_log"),
                                              ("name", self.helper.DEFAULT_LAYER_NAME)]),
         )
-        self.card._pend_element_name = "layer-id"
+        self.card._element_layer.pending = "layer-id"
         self.patch(MapHelpers, "layer_name_from_id", return_value="Layer name")
         self.run_flow()
         self.assertIn(("name", "Layer name"), eval(self.warning.call_args.args[1][len(self.key("CREATE_FAILED")):]))
@@ -392,8 +392,8 @@ class CardLayoutTest(unittest.TestCase):
         with patch("qgis.core.QgsSettings.setValue"):
             card = SettingsModuleCard(LanguageManager(language="en"), "works", "Works", module_labels=labels, logic=logic)
         self.addCleanup(card.deleteLater)
-        self.assertEqual(card._orig_label_values, {"flag": True, "text": ""})
-        self.assertEqual(card._pend_label_values, {"flag": True, "text": ""})
+        self.assertEqual(card._label_values.original, {"flag": True, "text": ""})
+        self.assertEqual(card._label_values.pending, {"flag": True, "text": ""})
         self.assertIsNotNone(card._labels_widget)
 
 
@@ -463,12 +463,12 @@ class LateActivationKeepsEditsTest(_CardTest):
     def test_a_change_made_before_the_late_activation_is_kept(self):
         self.card.on_settings_activate()
         self.card._preferences[STATUSES].pending = {"5"}
-        self.card._pend_label_values = {"folder": "C:/projektid"}
+        self.card._label_values.pending = {"folder": "C:/projektid"}
 
         self.card.on_settings_activate()
 
         self.assertEqual(self.card._preferences[STATUSES].pending, {"5"})
-        self.assertEqual(self.card._pend_label_values, {"folder": "C:/projektid"})
+        self.assertEqual(self.card._label_values.pending, {"folder": "C:/projektid"})
         self.assertTrue(self.card.has_pending_changes())
 
     def test_a_card_without_changes_reads_the_saved_values_again(self):
@@ -477,13 +477,13 @@ class LateActivationKeepsEditsTest(_CardTest):
 
         self.card.on_settings_activate()
 
-        self.assertEqual((self.card._orig_element_name, self.card._pend_element_name),
+        self.assertEqual((self.card._element_layer.original, self.card._element_layer.pending),
                          ("saved-elsewhere", "saved-elsewhere"))
 
 
 class UserTextsTest(_CardTest):
     def test_the_layer_summary_is_translated(self):
-        self.card._pend_element_name = "Kiht"
+        self.card._element_layer.pending = "Kiht"
 
         self.card._update_stored_values_display()
 
@@ -628,8 +628,8 @@ class PreferencesTest(_CardTest):
 
     def reset(self, *, answer=True):
         self.card.on_settings_activate()
-        self.card._orig_label_values = {"a": "1"}
-        self.card._pend_label_values = {"a": "1"}
+        self.card._label_values.original = {"a": "1"}
+        self.card._label_values.pending = {"a": "1"}
         with patch.object(ModernMessageDialog, "ask_yes_no", return_value=answer) as ask:
             self.card._on_reset_settings()
         return ask
@@ -669,7 +669,7 @@ class PreferencesTest(_CardTest):
         self.assertFalse(self.card.has_pending_changes())
         self.assertEqual(self.card._preferences[STATUSES].pending, {"1"})
         self.assertEqual(self.card._preferences[NOT_STARTED].pending, {"9"})
-        self.assertEqual(self.card._pend_label_values, {"a": "1"})
+        self.assertEqual(self.card._label_values.pending, {"a": "1"})
         self.logic.set_module_layer_id.assert_not_called()
 
 class UnsupportedPreferencesTest(_CardTest):

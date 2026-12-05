@@ -8,21 +8,30 @@ from ....constants.module_names import Module
 from ....languages.translation_keys import TranslationKeys
 from ....ui.messages_helper import ModernMessageDialog
 from ....utils.project_base_layers import ProjectBaseLayerKeys, ProjectBaseLayersService
+from .pending_value import PendingValue
 
 
 class SettingsBaseLayersPendingMixin:
-    """Mixed into SettingsProjectBaseLayersCard, whose __init__ creates the _orig_*/_pend_*
-    values and the settings services used here."""
+    """Mixed into SettingsProjectBaseLayersCard, whose __init__ creates the PendingValue
+    of each setting and the settings services used here."""
+
+    def _pending_values(self) -> tuple[PendingValue, ...]:
+        """Every setting of the card; they are saved and discarded together."""
+        return (
+            self._setup_mode,
+            self._evel_enabled,
+            self._layer_ids,
+            self._sewer_mapping_enabled,
+            self._sewer_mapping_field,
+            self._sewer_mapping_rows,
+        )
+
+    def is_geospatial_mode_pending(self) -> bool:
+        """True when the picked setup mode, saved or not, is the Geospatial one."""
+        return self._setup_mode.pending == self.SETUP_MODE_GEOSPATIAL
 
     def has_pending_changes(self) -> bool:
-        return (
-            self._pend_setup_mode != self._orig_setup_mode
-            or self._pend_enabled != self._orig_enabled
-            or self._pend_layers != self._orig_layers
-            or self._pend_sewer_mapping_enabled != self._orig_sewer_mapping_enabled
-            or self._pend_sewer_mapping_field != self._orig_sewer_mapping_field
-            or self._pend_sewer_mapping_rows != self._orig_sewer_mapping_rows
-        )
+        return any(value.is_changed() for value in self._pending_values())
 
     def apply(self) -> bool:
         """Save the pending values; True on success.
@@ -31,17 +40,17 @@ class SettingsBaseLayersPendingMixin:
         the settings view can name this card and the next Confirm writes it again.
         """
         try:
-            if self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL:
-                self._settings_service.geospatial_setup_mode(value=self._pend_setup_mode)
+            if self.is_geospatial_mode_pending():
+                self._settings_service.geospatial_setup_mode(value=self._setup_mode.pending)
             else:
                 self._settings_service.geospatial_setup_mode(clear=True)
             self._service.save_state(
-                evel_enabled=self._pend_enabled,
-                layers=self._pend_layers,
+                evel_enabled=self._evel_enabled.pending,
+                layers=self._layer_ids.pending,
                 sewer_mapping={
-                    "enabled": self._pend_sewer_mapping_enabled,
-                    "field": self._pend_sewer_mapping_field,
-                    "rows": self._pend_sewer_mapping_rows,
+                    "enabled": self._sewer_mapping_enabled.pending,
+                    "field": self._sewer_mapping_field.pending,
+                    "rows": self._sewer_mapping_rows.pending,
                 },
             )
         except Exception as exc:  # settings/project write boundary: the write errors are not known in advance
@@ -52,28 +61,20 @@ class SettingsBaseLayersPendingMixin:
             )
             self.pendingChanged.emit(self.has_pending_changes())
             return False
-        self._orig_setup_mode = self._pend_setup_mode
-        self._orig_enabled = self._pend_enabled
-        self._orig_layers = dict(self._pend_layers)
-        self._orig_sewer_mapping_enabled = self._pend_sewer_mapping_enabled
-        self._orig_sewer_mapping_field = self._pend_sewer_mapping_field
-        self._orig_sewer_mapping_rows = [dict(row) for row in self._pend_sewer_mapping_rows]
+        for value in self._pending_values():
+            value.commit()
         self._restore_state_to_ui()
         self._update_status()
-        self.geospatialModeChanged.emit(self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL)
+        self.geospatialModeChanged.emit(self.is_geospatial_mode_pending())
         self.pendingChanged.emit(False)
         return True
 
     def revert(self) -> None:
-        self._pend_setup_mode = self._orig_setup_mode
-        self._pend_enabled = self._orig_enabled
-        self._pend_layers = dict(self._orig_layers)
-        self._pend_sewer_mapping_enabled = self._orig_sewer_mapping_enabled
-        self._pend_sewer_mapping_field = self._orig_sewer_mapping_field
-        self._pend_sewer_mapping_rows = [dict(row) for row in self._orig_sewer_mapping_rows]
+        for value in self._pending_values():
+            value.revert()
         self._restore_state_to_ui()
         self._update_status()
-        self.geospatialModeChanged.emit(self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL)
+        self.geospatialModeChanged.emit(self.is_geospatial_mode_pending())
         self.pendingChanged.emit(False)
 
     def _on_reset_settings(self) -> None:
@@ -86,18 +87,18 @@ class SettingsBaseLayersPendingMixin:
             default=self.lang_manager.translate(TranslationKeys.CANCEL_BUTTON),
         ):
             return
-        self._pend_setup_mode = self.SETUP_MODE_MANUAL
-        self._pend_enabled = False
-        self._pend_layers = {key: "" for key in ProjectBaseLayerKeys.ORDER}
-        self._pend_sewer_mapping_enabled = False
-        self._pend_sewer_mapping_field = ""
-        self._pend_sewer_mapping_rows = []
+        self._setup_mode.pending = self.SETUP_MODE_MANUAL
+        self._evel_enabled.pending = False
+        self._layer_ids.pending = {key: "" for key in ProjectBaseLayerKeys.ORDER}
+        self._sewer_mapping_enabled.pending = False
+        self._sewer_mapping_field.pending = ""
+        self._sewer_mapping_rows.pending = []
         self._restore_state_to_ui()
         self.set_status_text(self.lang_manager.translate(TranslationKeys.SETTINGS_RESET_PENDING), True)
         self.pendingChanged.emit(self.has_pending_changes())
 
     def _update_status(self) -> None:
-        if self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL:
+        if self.is_geospatial_mode_pending():
             self.set_status_text(
                 self.lang_manager.translate(TranslationKeys.SETTINGS_GEOSPATIAL_STATUS_ACTIVE),
                 True,
@@ -105,15 +106,15 @@ class SettingsBaseLayersPendingMixin:
             return
 
         state = {
-            "evel_enabled": self._pend_enabled,
-            "layers": self._pend_layers,
+            "evel_enabled": self._evel_enabled.pending,
+            "layers": self._layer_ids.pending,
             "sewer_mapping": {
-                "enabled": self._pend_sewer_mapping_enabled,
-                "field": self._pend_sewer_mapping_field,
-                "rows": self._pend_sewer_mapping_rows,
+                "enabled": self._sewer_mapping_enabled.pending,
+                "field": self._sewer_mapping_field.pending,
+                "rows": self._sewer_mapping_rows.pending,
             },
         }
-        include_legacy = True if self._pend_enabled else False
+        include_legacy = bool(self._evel_enabled.pending)
 
         parts = []
         water_part = self._layer_status_part(ProjectBaseLayerKeys.WATERPIPES, state, include_legacy)
@@ -147,7 +148,7 @@ class SettingsBaseLayersPendingMixin:
 
     def _sewer_status_parts(self, state: dict, include_legacy: bool) -> list[str]:
         """One shared sewer entry with its mapping, or one entry per separate sewer layer."""
-        if not self._pend_sewer_mapping_enabled:
+        if not self._sewer_mapping_enabled.pending:
             parts = [
                 self._layer_status_part(key, state, include_legacy) for key in ProjectBaseLayerKeys.SEWER_TYPE_ORDER
             ]
@@ -169,9 +170,9 @@ class SettingsBaseLayersPendingMixin:
     def _sewer_mapping_status_parts(self) -> list[str]:
         """The mapping field and the first four kinds, each with its ids when given."""
         mapping_parts = []
-        if self._pend_sewer_mapping_field:
-            mapping_parts.append(f"field={self._pend_sewer_mapping_field}")
-        for row in self._pend_sewer_mapping_rows[:4]:
+        if self._sewer_mapping_field.pending:
+            mapping_parts.append(f"field={self._sewer_mapping_field.pending}")
+        for row in self._sewer_mapping_rows.pending[:4]:
             kind = str(row.get("kind") or "").strip()
             label_key = self.MAPPING_KIND_TO_TRANSLATION.get(kind)
             if not label_key:

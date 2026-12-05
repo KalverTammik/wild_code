@@ -221,10 +221,10 @@ class GeospatialLayerMapperTest(LoggedExceptionTestCase):
         deleted_layer.name.side_effect = RuntimeError("wrapped C/C++ object has been deleted")
         self.assertEqual(GeospatialLayerMapperDialog._layer_label(deleted_layer), "-")
 
-    def test_field_with_a_broken_type_call_is_not_compatible(self) -> None:
+    def test_a_deleted_field_is_not_compatible(self) -> None:
         field = QgsField("count", QMetaType.Type.Int)
         stub = Mock()
-        stub.type.side_effect = AttributeError("no type")
+        stub.type.side_effect = RuntimeError("wrapped C/C++ object has been deleted")
 
         self.assertFalse(GeospatialLayerMapperDialog._field_types_compatible(field, stub))
         self.assertTrue(GeospatialLayerMapperDialog._field_types_compatible(field, QgsField("n", QMetaType.Type.Int)))

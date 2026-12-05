@@ -153,9 +153,8 @@ class GeospatialLayerTransferMixin:
     def _update_existing_feature(self, run: _TransferRun, target_feature_id: int, source_feature, geometry) -> None:
         target_layer = run.target_layer
         changed = False
-        if geometry is not None and not geometry.isEmpty():
-            if target_layer.changeGeometry(target_feature_id, geometry):
-                changed = True
+        if geometry is not None and not geometry.isEmpty() and target_layer.changeGeometry(target_feature_id, geometry):
+            changed = True
 
         for _actual_target, target_index, value in self._mapped_target_values(run, source_feature):
             problems_before = len(run.value_problems)

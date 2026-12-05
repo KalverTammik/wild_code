@@ -21,6 +21,7 @@ from .SettingsBaseCard import SettingsBaseCard
 from .settings_base_layers_geospatial_mode import SettingsBaseLayersGeospatialModeMixin
 from .settings_base_layers_mapping_rows import SettingsBaseLayersMappingRowsMixin
 from .settings_base_layers_pending import SettingsBaseLayersPendingMixin
+from .pending_value import PendingValue
 from ..settings_layer_helper import SettingsLayerHelper
 from ....languages.translation_keys import TranslationKeys
 from ....utils.project_base_layers import ProjectBaseLayerKeys, ProjectBaseLayersService
@@ -85,18 +86,13 @@ class SettingsProjectBaseLayersCard(
         self._project_bound = False
         self._layer_signals_connected = False
 
-        self._orig_setup_mode = self.SETUP_MODE_MANUAL
-        self._pend_setup_mode = self.SETUP_MODE_MANUAL
-        self._orig_enabled = False
-        self._pend_enabled = False
-        self._orig_layers = {key: "" for key in ProjectBaseLayerKeys.ORDER}
-        self._pend_layers = dict(self._orig_layers)
-        self._orig_sewer_mapping_enabled = False
-        self._pend_sewer_mapping_enabled = False
-        self._orig_sewer_mapping_field = ""
-        self._pend_sewer_mapping_field = ""
-        self._orig_sewer_mapping_rows: List[dict[str, str]] = []
-        self._pend_sewer_mapping_rows: List[dict[str, str]] = []
+        # Each value as saved and as picked since; the pending mixin loads, saves and discards them together.
+        self._setup_mode: PendingValue[str] = PendingValue.of(self.SETUP_MODE_MANUAL)
+        self._evel_enabled: PendingValue[bool] = PendingValue.of(False)
+        self._layer_ids: PendingValue[Dict[str, str]] = PendingValue.of({key: "" for key in ProjectBaseLayerKeys.ORDER})
+        self._sewer_mapping_enabled: PendingValue[bool] = PendingValue.of(False)
+        self._sewer_mapping_field: PendingValue[str] = PendingValue.of("")
+        self._sewer_mapping_rows: PendingValue[List[dict[str, str]]] = PendingValue.of([])
         self._mapping_row_items: List[dict[str, object]] = []
 
         self._build_ui()
@@ -235,8 +231,8 @@ class SettingsProjectBaseLayersCard(
         return combo
 
     def on_settings_activate(self) -> None:
-        project = QgsProject.instance() if QgsProject else None
-        if project is not None and not self._project_bound:
+        project = QgsProject.instance()
+        if not self._project_bound:
             for combo in self._layer_combos.values():
                 SettingsLayerHelper.set_combo_project(combo, project)
             self._project_bound = True
@@ -247,44 +243,39 @@ class SettingsProjectBaseLayersCard(
                 handler=self._on_project_layers_changed,
             )
 
-        self._orig_setup_mode = self._normalize_setup_mode(self._settings_service.geospatial_setup_mode())
-        self._pend_setup_mode = self._orig_setup_mode
+        self._setup_mode.load(self._normalize_setup_mode(self._settings_service.geospatial_setup_mode()))
         state = self._service.get_state()
-        self._orig_enabled = bool(state.get("evel_enabled"))
-        self._pend_enabled = self._orig_enabled
-        self._orig_layers = {key: str((state.get("layers") or {}).get(key) or "") for key in ProjectBaseLayerKeys.ORDER}
-        self._pend_layers = dict(self._orig_layers)
+        self._evel_enabled.load(bool(state.get("evel_enabled")))
+        self._layer_ids.load({key: str((state.get("layers") or {}).get(key) or "") for key in ProjectBaseLayerKeys.ORDER})
         sewer_mapping = state.get("sewer_mapping") if isinstance(state.get("sewer_mapping"), dict) else {}
-        self._orig_sewer_mapping_enabled = bool((sewer_mapping or {}).get("enabled"))
-        self._pend_sewer_mapping_enabled = self._orig_sewer_mapping_enabled
-        self._orig_sewer_mapping_field = str((sewer_mapping or {}).get("field") or "")
-        self._pend_sewer_mapping_field = self._orig_sewer_mapping_field
-        rows_state = (sewer_mapping or {}).get("rows") if isinstance((sewer_mapping or {}).get("rows"), list) else []
-        self._orig_sewer_mapping_rows = ProjectBaseLayersService.normalize_mapping_rows(rows_state)
-        self._pend_sewer_mapping_rows = [dict(row) for row in self._orig_sewer_mapping_rows]
+        self._sewer_mapping_enabled.load(bool(sewer_mapping.get("enabled")))
+        self._sewer_mapping_field.load(str(sewer_mapping.get("field") or ""))
+        rows_state = sewer_mapping.get("rows") if isinstance(sewer_mapping.get("rows"), list) else []
+        self._sewer_mapping_rows.load(ProjectBaseLayersService.normalize_mapping_rows(rows_state))
         self._restore_state_to_ui()
         self._update_status()
         self.pendingChanged.emit(False)
 
     def on_settings_deactivate(self) -> None:
         if self._layer_signals_connected:
-            project = QgsProject.instance() if QgsProject else None
-            SettingsLayerHelper.disconnect_project_layer_signals(project=project, handler=self._on_project_layers_changed)
+            SettingsLayerHelper.disconnect_project_layer_signals(
+                project=QgsProject.instance(), handler=self._on_project_layers_changed
+            )
             self._layer_signals_connected = False
 
     def _restore_state_to_ui(self) -> None:
         self._enabled_checkbox.blockSignals(True)
-        self._enabled_checkbox.setChecked(self._pend_enabled)
+        self._enabled_checkbox.setChecked(self._evel_enabled.pending)
         self._enabled_checkbox.blockSignals(False)
 
         self._shared_sewer_checkbox.blockSignals(True)
-        self._shared_sewer_checkbox.setChecked(self._pend_sewer_mapping_enabled)
+        self._shared_sewer_checkbox.setChecked(self._sewer_mapping_enabled.pending)
         self._shared_sewer_checkbox.blockSignals(False)
 
         for key, combo in self._layer_combos.items():
             layer = ProjectBaseLayersService.resolve_layer(
                 key,
-                state={"evel_enabled": self._pend_enabled, "layers": self._pend_layers},
+                state={"evel_enabled": self._evel_enabled.pending, "layers": self._layer_ids.pending},
             )
             combo.blockSignals(True)
             combo.setLayer(layer)
@@ -298,8 +289,8 @@ class SettingsProjectBaseLayersCard(
         self._update_geospatial_mode_ui()
 
     def _update_controls_enabled(self) -> None:
-        geospatial_active = self._pend_setup_mode == self.SETUP_MODE_GEOSPATIAL
-        manual_layers_enabled = not bool(self._pend_enabled) and not geospatial_active
+        geospatial_active = self.is_geospatial_mode_pending()
+        manual_layers_enabled = not bool(self._evel_enabled.pending) and not geospatial_active
         for combo in self._layer_combos.values():
             enabled = manual_layers_enabled
             combo.setEnabled(enabled)
@@ -308,30 +299,30 @@ class SettingsProjectBaseLayersCard(
         self._layers_frame.setVisible(not geospatial_active)
 
         self._layer_row_widgets[ProjectBaseLayerKeys.PRESSURE_SEWERPIPES].setVisible(
-            not geospatial_active and not self._pend_sewer_mapping_enabled
+            not geospatial_active and not self._sewer_mapping_enabled.pending
         )
         self._layer_row_widgets[ProjectBaseLayerKeys.RAINWATERPIPES].setVisible(
-            not geospatial_active and not self._pend_sewer_mapping_enabled
+            not geospatial_active and not self._sewer_mapping_enabled.pending
         )
 
         sewer_layer = self._current_or_resolved_layer(ProjectBaseLayerKeys.SEWERPIPES)
         has_sewer_layer = sewer_layer is not None
-        mapping_controls_enabled = self._pend_sewer_mapping_enabled and has_sewer_layer and not geospatial_active
+        mapping_controls_enabled = self._sewer_mapping_enabled.pending and has_sewer_layer and not geospatial_active
         available_kind_count = len(
             {
                 str(row.get("kind") or "").strip()
-                for row in self._pend_sewer_mapping_rows
+                for row in self._sewer_mapping_rows.pending
                 if str(row.get("kind") or "").strip()
             }
         ) < len(ProjectBaseLayerKeys.SEWER_MAPPING_KIND_ORDER)
 
         self._shared_sewer_checkbox.setEnabled(has_sewer_layer and not geospatial_active)
-        self._add_mapping_button.setVisible(self._pend_sewer_mapping_enabled and not geospatial_active)
+        self._add_mapping_button.setVisible(self._sewer_mapping_enabled.pending and not geospatial_active)
         self._add_mapping_button.setEnabled(mapping_controls_enabled and available_kind_count)
-        self._shared_sewer_field_row.setVisible(self._pend_sewer_mapping_enabled and not geospatial_active)
+        self._shared_sewer_field_row.setVisible(self._sewer_mapping_enabled.pending and not geospatial_active)
         self._shared_sewer_field_combo.setEnabled(mapping_controls_enabled)
         self._mapping_rows_host.setVisible(
-            self._pend_sewer_mapping_enabled and not geospatial_active and bool(self._mapping_row_items)
+            self._sewer_mapping_enabled.pending and not geospatial_active and bool(self._mapping_row_items)
         )
 
         for row_item in self._mapping_row_items:
@@ -347,32 +338,32 @@ class SettingsProjectBaseLayersCard(
                 return current_layer
         return ProjectBaseLayersService.resolve_layer(
             key,
-            state={"evel_enabled": self._pend_enabled, "layers": self._pend_layers},
+            state={"evel_enabled": self._evel_enabled.pending, "layers": self._layer_ids.pending},
         )
 
     def _on_enabled_changed(self, _state: int) -> None:
-        self._pend_enabled = bool(self._enabled_checkbox.isChecked())
-        if self._pend_enabled:
-            self._pend_layers = self._service.detect_evel_layer_ids()
-            if not self._pend_sewer_mapping_enabled:
+        self._evel_enabled.pending = bool(self._enabled_checkbox.isChecked())
+        if self._evel_enabled.pending:
+            self._layer_ids.pending = self._service.detect_evel_layer_ids()
+            if not self._sewer_mapping_enabled.pending:
                 default_mapping = self._service.default_evel_sewer_mapping_state()
-                self._pend_sewer_mapping_enabled = bool(default_mapping.get("enabled"))
-                self._pend_sewer_mapping_field = str(default_mapping.get("field") or "")
+                self._sewer_mapping_enabled.pending = bool(default_mapping.get("enabled"))
+                self._sewer_mapping_field.pending = str(default_mapping.get("field") or "")
                 rows_state = default_mapping.get("rows") if isinstance(default_mapping.get("rows"), list) else []
-                self._pend_sewer_mapping_rows = ProjectBaseLayersService.normalize_mapping_rows(rows_state)
+                self._sewer_mapping_rows.pending = ProjectBaseLayersService.normalize_mapping_rows(rows_state)
             self._restore_state_to_ui()
         self._update_controls_enabled()
         self._update_status()
         self.pendingChanged.emit(self.has_pending_changes())
 
     def _on_layer_changed(self, key: str, layer: QgsMapLayer | None) -> None:
-        self._pend_layers[key] = layer.id() if layer else ""
+        self._layer_ids.pending[key] = layer.id() if layer else ""
         if key == ProjectBaseLayerKeys.SEWERPIPES:
             self._sync_shared_sewer_field_combo()
         self._update_controls_enabled()
         self._update_status()
         self.pendingChanged.emit(self.has_pending_changes())
 
-    def _on_project_layers_changed(self, *args) -> None:
+    def _on_project_layers_changed(self, *_layers) -> None:
         self._restore_state_to_ui()
         self._update_status()

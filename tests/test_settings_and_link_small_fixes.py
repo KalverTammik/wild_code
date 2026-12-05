@@ -100,11 +100,11 @@ class SewerRowRemoveTest(DialogStubCase):
     def test_a_row_can_be_removed(self) -> None:
         card = SettingsProjectBaseLayersCard(LANG)
         self.addCleanup(card.deleteLater)
-        card._pend_sewer_mapping_enabled = True
+        card._sewer_mapping_enabled.pending = True
         card._on_add_mapping_row()
         card._on_add_mapping_row()
-        self.assertEqual(len(card._pend_sewer_mapping_rows), 2)
-        first_kind = card._pend_sewer_mapping_rows[0]["kind"]
+        self.assertEqual(len(card._sewer_mapping_rows.pending), 2)
+        first_kind = card._sewer_mapping_rows.pending[0]["kind"]
         changes = []
         card.pendingChanged.connect(changes.append)
 
@@ -112,7 +112,7 @@ class SewerRowRemoveTest(DialogStubCase):
         self.assertEqual(remove.toolTip(), LANG.translate(TranslationKeys.SETTINGS_SHARED_SEWER_REMOVE_ROW))
         remove.click()
 
-        self.assertEqual([row["kind"] for row in card._pend_sewer_mapping_rows], [first_kind])
+        self.assertEqual([row["kind"] for row in card._sewer_mapping_rows.pending], [first_kind])
         self.assertEqual(len(card._mapping_row_items), 1)
         self.assertTrue(changes)
 

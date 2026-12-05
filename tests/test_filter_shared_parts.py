@@ -755,9 +755,11 @@ class RetryAfterFailedLoadTest(_NoWorkerFilterCase):
 class LoadOnFirstUseTest(_NoWorkerFilterCase):
     """A list that was never loaded loads on the first touch: shown, focused or clicked, on any of its parts."""
 
-    def test_a_click_on_the_type_lists_inner_combos_loads_it(self) -> None:
+    def test_the_type_lists_inner_combos_load_it(self) -> None:
         # Found 2026-12-04: the settings card's own loader watched these combos, which have no loader of their own,
-        # so a click on them used up the one-time loader and loaded nothing.
+        # so using them used up the one-time loader and loaded nothing.
+        # Focus is sent, not a click: a click the combo does not take goes on to the list itself, so it would
+        # load even when the combo is not watched. Focus stays on the combo, so only a watch on it sees it.
         for name in ("group_combo", "type_combo"):
             with self.subTest(part=name):
                 widget = self.types
@@ -765,7 +767,7 @@ class LoadOnFirstUseTest(_NoWorkerFilterCase):
                 widget.load_on_first_use()
                 before = widget._load_request_id
 
-                self.press(getattr(widget, name))
+                QCoreApplication.sendEvent(getattr(widget, name), QFocusEvent(QEvent.Type.FocusIn))
 
                 self.assertEqual(widget._load_request_id, before + 1)
                 self.assertIsNone(widget._load_trigger)

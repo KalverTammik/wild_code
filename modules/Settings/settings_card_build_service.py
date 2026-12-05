@@ -3,13 +3,12 @@ import time
 
 class SettingsCardBuildService:
     @staticmethod
-    def insert_cards_batch(*, pending_names, cards_container, cards_layout, module_cards, create_card, log_error=None):
+    def insert_cards_batch(*, pending_names, cards_container, cards_layout, module_cards, create_card, log_error):
         created_cards = []
         try:
             cards_container.setUpdatesEnabled(False)
         except RuntimeError as exc:  # the container was already deleted
-            if callable(log_error):
-                log_error(exc, "settings_cards_disable_updates_failed")
+            log_error(exc, "settings_cards_disable_updates_failed")
 
         try:
             for module_name in pending_names:
@@ -17,8 +16,7 @@ class SettingsCardBuildService:
                     card = create_card(module_name)
                 except Exception as exc:  # building a card builds its module's widgets; one bad card must not
                     # stop the others (the rest of the view, and the focus on the module the user asked for)
-                    if callable(log_error):
-                        log_error(exc, "settings_card_create_failed")
+                    log_error(exc, "settings_card_create_failed")
                     continue
                 module_cards[module_name] = card
                 insert_at = max(0, cards_layout.count() - 1)
@@ -29,13 +27,12 @@ class SettingsCardBuildService:
                 cards_container.setUpdatesEnabled(True)
                 cards_container.update()
             except RuntimeError as exc:  # the container was already deleted
-                if callable(log_error):
-                    log_error(exc, "settings_cards_enable_updates_failed")
+                log_error(exc, "settings_cards_enable_updates_failed")
 
         return created_cards
 
     @staticmethod
-    def activate_cards_with_profile(*, created_cards, activate_card, profile_log, log_error=None):
+    def activate_cards_with_profile(*, created_cards, activate_card, profile_log, log_error):
         batch_started = time.monotonic()
 
         for card in created_cards:
@@ -43,8 +40,7 @@ class SettingsCardBuildService:
             try:
                 activate_card(card)
             except Exception as exc:  # card activation boundary (settings, QGIS project, filter loads): one card must not stop the others
-                if callable(log_error):
-                    log_error(exc, "settings_card_activate_failed")
+                log_error(exc, "settings_card_activate_failed")
             elapsed_ms = int((time.monotonic() - started) * 1000)
             profile_log(
                 "settings_card_activate_profile",
@@ -65,7 +61,7 @@ class SettingsCardBuildService:
             )
 
     @staticmethod
-    def build_missing_cards(*, allowed_modules, module_cards, cards_container, cards_layout, create_card, activate_card, profile_log, log_error=None):
+    def build_missing_cards(*, allowed_modules, module_cards, cards_container, cards_layout, create_card, activate_card, profile_log, log_error):
         pending_names = [
             name
             for name in (allowed_modules or [])

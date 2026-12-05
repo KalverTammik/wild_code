@@ -457,7 +457,7 @@ class PropertyManagementUI(SettingsBaseCard):
         if self._layer_signals_connected:
             return
         self._layer_signals_connected = SettingsLayerHelper.connect_project_layer_signals(
-            project=QgsProject.instance() if QgsProject else None,
+            project=QgsProject.instance(),
             handler=self._on_layers_changed,
             layer_will_be_removed_handler=self._on_layers_changed,
         )
@@ -466,13 +466,13 @@ class PropertyManagementUI(SettingsBaseCard):
         if not self._layer_signals_connected:
             return
         SettingsLayerHelper.disconnect_project_layer_signals(
-            project=QgsProject.instance() if QgsProject else None,
+            project=QgsProject.instance(),
             handler=self._on_layers_changed,
             layer_will_be_removed_handler=self._on_layers_changed,
         )
         self._layer_signals_connected = False
 
-    def _on_layers_changed(self, *args) -> None:
+    def _on_layers_changed(self, *_layers) -> None:
         self._invalidate_shp_feature_cache()
         self._update_button_states()
 

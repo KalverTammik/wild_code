@@ -13,14 +13,14 @@ from ....utils.project_base_layers import ProjectBaseLayerKeys, ProjectBaseLayer
 
 
 class SettingsBaseLayersMappingRowsMixin:
-    """Mixed into SettingsProjectBaseLayersCard, whose __init__ creates the _orig_*/_pend_*
-    sewer mapping state and _mapping_row_items, and whose _build_ui creates the widgets used here."""
+    """Mixed into SettingsProjectBaseLayersCard, whose __init__ creates the sewer mapping
+    PendingValues and _mapping_row_items, and whose _build_ui creates the widgets used here."""
 
     def _sync_shared_sewer_field_combo(self) -> None:
         sewer_layer = self._current_or_resolved_layer(ProjectBaseLayerKeys.SEWERPIPES)
         self._shared_sewer_field_combo.blockSignals(True)
         self._shared_sewer_field_combo.setLayer(sewer_layer)
-        self._shared_sewer_field_combo.setField(self._pend_sewer_mapping_field)
+        self._shared_sewer_field_combo.setField(self._sewer_mapping_field.pending)
         self._shared_sewer_field_combo.blockSignals(False)
 
     def _mapping_option_items(self) -> list[tuple[str, str]]:
@@ -41,7 +41,7 @@ class SettingsBaseLayersMappingRowsMixin:
 
         self._mapping_row_items = []
 
-        for row_state in self._pend_sewer_mapping_rows:
+        for row_state in self._sewer_mapping_rows.pending:
             row_widget = QWidget(self._mapping_rows_host)
             row = QHBoxLayout(row_widget)
             row.setContentsMargins(self.SHARED_SECTION_OFFSET, 0, 0, 0)
@@ -88,7 +88,7 @@ class SettingsBaseLayersMappingRowsMixin:
             self._mapping_rows_layout.addWidget(row_widget)
             self._update_mapping_row_input_state(row_item)
 
-        self._mapping_rows_host.setVisible(self._pend_sewer_mapping_enabled and bool(self._mapping_row_items))
+        self._mapping_rows_host.setVisible(self._sewer_mapping_enabled.pending and bool(self._mapping_row_items))
 
     def _update_mapping_row_input_state(self, row_item: dict[str, object], *, enable_input: Optional[bool] = None) -> None:
         kind = str(row_item["combo"].currentData() or "").strip()
@@ -116,7 +116,7 @@ class SettingsBaseLayersMappingRowsMixin:
             if kind != ProjectBaseLayerKeys.SEWER_KIND_OTHER:
                 ids_text = str(row_item["ids_input"].text() or "").strip()
             rows.append({"kind": kind, "ids": ids_text})
-        self._pend_sewer_mapping_rows = ProjectBaseLayersService.normalize_mapping_rows(rows)
+        self._sewer_mapping_rows.pending = ProjectBaseLayersService.normalize_mapping_rows(rows)
 
     def _on_mapping_row_kind_changed(self, row_item: dict[str, object]) -> None:
         old_kind = str(row_item.get("kind") or "").strip()
@@ -143,12 +143,12 @@ class SettingsBaseLayersMappingRowsMixin:
         self.pendingChanged.emit(self.has_pending_changes())
 
     def _on_add_mapping_row(self) -> None:
-        used_kinds = {str(row.get("kind") or "").strip() for row in self._pend_sewer_mapping_rows}
+        used_kinds = {str(row.get("kind") or "").strip() for row in self._sewer_mapping_rows.pending}
         next_kind = next(
             (kind for kind in ProjectBaseLayerKeys.SEWER_MAPPING_KIND_ORDER if kind not in used_kinds),
             ProjectBaseLayerKeys.SEWER_KIND_SEWER,
         )
-        self._pend_sewer_mapping_rows.append(
+        self._sewer_mapping_rows.pending.append(
             {"kind": next_kind, "ids": self._default_ids_for_kind(next_kind)}
         )
         self._rebuild_mapping_rows_ui()
@@ -161,23 +161,23 @@ class SettingsBaseLayersMappingRowsMixin:
             return
         self._sync_mapping_rows_from_ui()
         index = self._mapping_row_items.index(row_item)
-        if index < len(self._pend_sewer_mapping_rows):
-            del self._pend_sewer_mapping_rows[index]
+        if index < len(self._sewer_mapping_rows.pending):
+            del self._sewer_mapping_rows.pending[index]
         self._rebuild_mapping_rows_ui()
         self._update_controls_enabled()
         self._update_status()
         self.pendingChanged.emit(self.has_pending_changes())
 
     def _on_shared_sewer_mapping_changed(self, _state: int) -> None:
-        self._pend_sewer_mapping_enabled = bool(self._shared_sewer_checkbox.isChecked())
+        self._sewer_mapping_enabled.pending = bool(self._shared_sewer_checkbox.isChecked())
         self._sync_shared_sewer_field_combo()
-        if self._pend_sewer_mapping_enabled and not self._pend_sewer_mapping_rows:
+        if self._sewer_mapping_enabled.pending and not self._sewer_mapping_rows.pending:
             self._rebuild_mapping_rows_ui()
         self._update_controls_enabled()
         self._update_status()
         self.pendingChanged.emit(self.has_pending_changes())
 
     def _on_shared_sewer_field_changed(self, field_name: str) -> None:
-        self._pend_sewer_mapping_field = str(field_name or "").strip()
+        self._sewer_mapping_field.pending = str(field_name or "").strip()
         self._update_status()
         self.pendingChanged.emit(self.has_pending_changes())

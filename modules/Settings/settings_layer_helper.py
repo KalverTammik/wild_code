@@ -41,8 +41,7 @@ class SettingsLayerHelper:
             )
             resolved_id = None
 
-        project = QgsProject.instance() if QgsProject else None
-        layer = project.mapLayer(resolved_id) if (project and resolved_id) else None
+        layer = QgsProject.instance().mapLayer(resolved_id) if resolved_id else None
 
         try:
             combo.blockSignals(True)

@@ -57,8 +57,7 @@ class _FakeModuleCard:
 
 def _fake_base_layers_card() -> SimpleNamespace:
     return SimpleNamespace(
-        _pend_setup_mode="manual",
-        SETUP_MODE_GEOSPATIAL="geospatial",
+        is_geospatial_mode_pending=lambda: False,
         has_pending_changes=lambda: False,
         on_settings_activate=Mock(),
         on_settings_deactivate=Mock(),

@@ -8,6 +8,7 @@ from .SettingsBaseCard import SettingsBaseCard
 from .settings_module_card_ui import SettingsModuleCardUiMixin
 from .settings_module_preferences import PREFERENCE_KINDS, PreferenceSelection, SettingsModulePreferencesMixin
 from .settings_temp_layer_flow import SettingsTempLayerMixin
+from .pending_value import PendingValue
 from .ModuleLabelsWidget import ModuleLabelsWidget
 from .SettingsPropertyManagement import PropertyManagementUI
 from ..GeospatialLayerMapperDialog import GeospatialLayerMapperDialog
@@ -77,15 +78,12 @@ class SettingsModuleCard(
 
         self._module_labels = module_labels or []
         self._labels_widget: ModuleLabelsWidget | None = None
-        self._orig_label_values = {}
-        self._pend_label_values = {}
         self._project_bound = False
         self._layer_signals_connected = False
-        # Saved (original) vs pending
-        self._orig_element_name = ""
-        self._orig_archive_name = ""
-        self._pend_element_name = ""
-        self._pend_archive_name = ""
+        # Each value as saved and as picked since
+        self._label_values: PendingValue[dict] = PendingValue.of({})
+        self._element_layer: PendingValue[str] = PendingValue.of("")
+        self._archive_layer: PendingValue[str] = PendingValue.of("")
         self._preferences: dict[str, PreferenceSelection] = {kind: PreferenceSelection() for kind in PREFERENCE_KINDS}
 
         # Filter widget references
@@ -211,10 +209,10 @@ class SettingsModuleCard(
         QTimer.singleShot(0, _flush)
 
     # --- Lifecycle hooks (SettingsUI) ---
-    def on_settings_activate(self, snapshot=None):
+    def on_settings_activate(self):
         self._geospatial_mode_active = SettingsService().geospatial_setup_mode() == SETUP_MODE_GEOSPATIAL
-        project = QgsProject.instance() if QgsProject else None
-        if project is not None and not self._project_bound:
+        project = QgsProject.instance()
+        if not self._project_bound:
             SettingsLayerHelper.set_combo_project(self._layer_selector, project)
             if self.supports_archive and self._archive_picker:
                 SettingsLayerHelper.set_combo_project(self._archive_picker, project)
@@ -235,28 +233,22 @@ class SettingsModuleCard(
         layer_state = self.logic.get_module_layer_ids(self.module_key, include_archive=self.supports_archive)
         next_element = layer_state.get("element", "")
         next_archive = "" if not self.supports_archive else layer_state.get("archive", "")
-        if next_element != self._orig_element_name:
-            self._orig_element_name = next_element
-            self._pend_element_name = next_element
-        if next_archive != self._orig_archive_name:
-            self._orig_archive_name = next_archive
-            self._pend_archive_name = next_archive
+        if next_element != self._element_layer.original:
+            self._element_layer.load(next_element)
+        if next_archive != self._archive_layer.original:
+            self._archive_layer.load(next_archive)
 
         # Load the status/type/tag preferences
         self._load_preference_states()
         self._ensure_saved_preference_widgets_loaded()
         # Load label values from settings and sync UI
-        self._orig_label_values = self.logic.load_module_label_values(self.module_key, self._module_labels)
-        self._pend_label_values = dict(self._orig_label_values)
-        if self._labels_widget:
-            for k, v in self._orig_label_values.items():
-                self._labels_widget.set_label_value(k, v)
-
+        self._label_values.load(self.logic.load_module_label_values(self.module_key, self._module_labels))
+        self._show_label_values(self._label_values.original)
 
         # Restore the layer selections (only when the layer exists)
         self._restore_layer_selections(
-            element_name=self._orig_element_name,
-            archive_name=self._orig_archive_name,
+            element_name=self._element_layer.original,
+            archive_name=self._archive_layer.original,
         )
 
         self._apply_geospatial_visibility()
@@ -265,9 +257,8 @@ class SettingsModuleCard(
     def on_settings_deactivate(self):
         self._cancel_filter_workers()
         if self._layer_signals_connected:
-            project = QgsProject.instance() if QgsProject else None
             SettingsLayerHelper.disconnect_project_layer_signals(
-                project=project,
+                project=QgsProject.instance(),
                 handler=self._on_project_layers_changed,
             )
             self._layer_signals_connected = False
@@ -311,13 +302,22 @@ class SettingsModuleCard(
 
     # --- Apply/Revert/State ---
     def has_pending_changes(self) -> bool:
-        el_dirty = self._pend_element_name != self._orig_element_name
-        ar_dirty = self._pend_archive_name != self._orig_archive_name
-        label_dirty = any(
-            self._pend_label_values.get(k, "") != self._orig_label_values.get(k, "")
-            for k in set(self._pend_label_values.keys()) | set(self._orig_label_values.keys())
+        return (
+            self._element_layer.is_changed()
+            or self._archive_layer.is_changed()
+            or self._has_pending_preference_changes()
+            or self._labels_changed()
         )
-        return el_dirty or ar_dirty or self._has_pending_preference_changes() or label_dirty
+
+    def _labels_changed(self) -> bool:
+        """A label missing on one side counts as empty, so an unset label and an emptied one are the same."""
+        saved, picked = self._label_values.original, self._label_values.pending
+        return any(picked.get(key, "") != saved.get(key, "") for key in saved.keys() | picked.keys())
+
+    def _show_label_values(self, values: dict) -> None:
+        if self._labels_widget:
+            for key, value in values.items():
+                self._labels_widget.set_label_value(key, value)
 
     def apply(self) -> bool:
         """Save the pending values; True when every write succeeded.
@@ -325,8 +325,8 @@ class SettingsModuleCard(
         On a failed write nothing becomes the new saved state: the card stays pending,
         so the user sees it and the next Confirm writes it again.
         """
-        element_changed = self._pend_element_name != self._orig_element_name
-        archive_changed = self.supports_archive and self._pend_archive_name != self._orig_archive_name
+        element_changed = self._element_layer.is_changed()
+        archive_changed = self.supports_archive and self._archive_layer.is_changed()
         try:
             ok = self._write_pending_values()
         except Exception as exc:  # settings write boundary: the storage errors are not known in advance
@@ -337,18 +337,16 @@ class SettingsModuleCard(
             return False
 
         if element_changed:
-            self._orig_element_name = self._pend_element_name
-            SettingsLayerHelper.restore_combo_selection(self._layer_selector, self._orig_element_name)
+            self._element_layer.commit()
+            SettingsLayerHelper.restore_combo_selection(self._layer_selector, self._element_layer.original)
         if archive_changed:
-            self._orig_archive_name = self._pend_archive_name
+            self._archive_layer.commit()
             if self._archive_picker:
-                SettingsLayerHelper.restore_combo_selection(self._archive_picker, self._orig_archive_name)
-        self._pend_archive_name = self._orig_archive_name
+                SettingsLayerHelper.restore_combo_selection(self._archive_picker, self._archive_layer.original)
+        self._archive_layer.revert()
         self._commit_preference_states()
-        self._orig_label_values = dict(self._pend_label_values)
-        if self._labels_widget:
-            for k, v in self._orig_label_values.items():
-                self._labels_widget.set_label_value(k, v)
+        self._label_values.commit()
+        self._show_label_values(self._label_values.original)
 
         self._update_stored_values_display()
         self._emit_pending_changed(self.has_pending_changes())
@@ -357,14 +355,14 @@ class SettingsModuleCard(
     def _write_pending_values(self) -> bool:
         """Write every changed value; keep going after a failure and report it."""
         ok = True
-        if self._pend_element_name != self._orig_element_name:
-            ok = self._write_saved_layer_value("element", self._pend_element_name) and ok
-        if self.supports_archive and (self._pend_archive_name != self._orig_archive_name):
-            ok = self._write_saved_layer_value("archive", self._pend_archive_name) and ok
+        if self._element_layer.is_changed():
+            ok = self._write_saved_layer_value("element", self._element_layer.pending) and ok
+        if self.supports_archive and self._archive_layer.is_changed():
+            ok = self._write_saved_layer_value("archive", self._archive_layer.pending) and ok
         ok = self._write_preference_states() and ok
         # An emptied label value (a reset) is removed from the storage.
-        for key, value in self._pend_label_values.items():
-            if self._orig_label_values.get(key, "") == value:
+        for key, value in self._label_values.pending.items():
+            if self._label_values.original.get(key, "") == value:
                 continue
             if str(value or "") == "":
                 result = self.logic.clear_module_label_value(self.module_key, key)
@@ -376,19 +374,17 @@ class SettingsModuleCard(
     def revert(self):
         # Layers
         self._restore_layer_selections(
-            element_name=self._orig_element_name,
-            archive_name=self._orig_archive_name,
+            element_name=self._element_layer.original,
+            archive_name=self._archive_layer.original,
         )
-        self._pend_element_name = self._orig_element_name
-        self._pend_archive_name = self._orig_archive_name
+        self._element_layer.revert()
+        self._archive_layer.revert()
 
         self._revert_preference_states()
 
         # The label values too: a pending reset emptied them on screen.
-        self._pend_label_values = dict(self._orig_label_values)
-        if self._labels_widget:
-            for key, value in self._orig_label_values.items():
-                self._labels_widget.set_label_value(key, value)
+        self._label_values.revert()
+        self._show_label_values(self._label_values.original)
 
         self._update_stored_values_display()
         self._emit_pending_changed(False)
@@ -402,14 +398,14 @@ class SettingsModuleCard(
                         lyr = combo.currentLayer()
                         if lyr:
                             return lyr.name()
-                except (AttributeError, RuntimeError):
+                except RuntimeError:  # the picker was already deleted
                     pass
                 return MapHelpers.layer_name_from_id(fallback_name) or fallback_name or ""
 
-            element_name = display_for(self._layer_selector, self._pend_element_name or self._orig_element_name)
+            element_name = display_for(self._layer_selector, self._element_layer.pending or self._element_layer.original)
             archive_name = ""
             if self.supports_archive:
-                archive_name = display_for(self._archive_picker, self._pend_archive_name or self._orig_archive_name)
+                archive_name = display_for(self._archive_picker, self._archive_layer.pending or self._archive_layer.original)
 
             parts = []
             if element_name:
@@ -446,15 +442,13 @@ class SettingsModuleCard(
             SettingsLayerHelper.clear_combo_selection(self._layer_selector)
             if self.supports_archive:
                 SettingsLayerHelper.clear_combo_selection(self._archive_picker)
-            self._pend_element_name = ""
-            self._pend_archive_name = ""
+            self._element_layer.pending = ""
+            self._archive_layer.pending = ""
 
             self._empty_pending_preferences()
 
-            self._pend_label_values = {key: "" for key in self._orig_label_values}
-            if self._labels_widget:
-                for key in self._pend_label_values:
-                    self._labels_widget.set_label_value(key, "")
+            self._label_values.pending = {key: "" for key in self._label_values.original}
+            self._show_label_values(self._label_values.pending)
 
             self._update_stored_values_display()
             self.set_status_text(self.lang_manager.translate(TranslationKeys.SETTINGS_RESET_PENDING), True)
@@ -465,10 +459,10 @@ class SettingsModuleCard(
 
     # --- Preferences (settings) ---
 
-    def _on_project_layers_changed(self, *args) -> None:
+    def _on_project_layers_changed(self, *_layers) -> None:
         self._restore_layer_selections(
-            element_name=self._pend_element_name,
-            archive_name=self._pend_archive_name,
+            element_name=self._element_layer.pending,
+            archive_name=self._archive_layer.pending,
         )
 
     def _restore_layer_selections(self, *, element_name: str, archive_name: str = "") -> None:
@@ -477,18 +471,18 @@ class SettingsModuleCard(
             SettingsLayerHelper.restore_combo_selection(self._archive_picker, archive_name)
 
     # --- Layer selection handlers ---
-    def _update_pending_layer_selection(self, *, layer_id: str, target_attr: str) -> None:
-        setattr(self, target_attr, str(layer_id or "").strip())
+    def _update_pending_layer_selection(self, value: PendingValue[str], layer_id: str) -> None:
+        value.pending = str(layer_id or "").strip()
         self._update_stored_values_display()
         self._emit_pending_changed(self.has_pending_changes())
 
     def _on_element_selected(self, layer_id: str):
-        self._update_pending_layer_selection(layer_id=layer_id, target_attr="_pend_element_name")
+        self._update_pending_layer_selection(self._element_layer, layer_id)
 
     def _on_archive_selected(self, layer_id: str):
         if not self.supports_archive:
             return
-        self._update_pending_layer_selection(layer_id=layer_id, target_attr="_pend_archive_name")
+        self._update_pending_layer_selection(self._archive_layer, layer_id)
 
     # --- External sync helpers (used by flows) ---
     def sync_archive_layer_selection(self, layer_name: str, *, force: bool = False) -> bool:
@@ -507,11 +501,10 @@ class SettingsModuleCard(
         normalized = (layer_name or "").strip()
 
         # If user has a pending archive change, don't override unless forced.
-        if (not force) and (self._pend_archive_name != self._orig_archive_name):
+        if not force and self._archive_layer.is_changed():
             return False
 
-        self._orig_archive_name = normalized
-        self._pend_archive_name = normalized
+        self._archive_layer.load(normalized)
 
         if self._archive_picker:
             SettingsLayerHelper.restore_combo_selection(self._archive_picker, normalized)
@@ -525,11 +518,10 @@ class SettingsModuleCard(
 
         normalized = (layer_name or "").strip()
 
-        if (not force) and (self._pend_element_name != self._orig_element_name):
+        if not force and self._element_layer.is_changed():
             return False
 
-        self._orig_element_name = normalized
-        self._pend_element_name = normalized
+        self._element_layer.load(normalized)
 
         SettingsLayerHelper.restore_combo_selection(self._layer_selector, normalized)
         self._update_stored_values_display()
@@ -539,6 +531,6 @@ class SettingsModuleCard(
     def _on_label_changed(self, key: str, value: Any):
         if not key:
             return
-        self._pend_label_values[key] = value
+        self._label_values.pending[key] = value
         self._emit_pending_changed(self.has_pending_changes())
 

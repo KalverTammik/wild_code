@@ -126,18 +126,18 @@ class ModuleCardKeepsFailedValuesPendingTest(_LoggedCase):
         self.logic = Mock()
         self.card = SettingsModuleCard(LANG, "works", "Tööd", supports_tags=True, logic=self.logic)
         self.addCleanup(self.card.deleteLater)
-        self.card._pend_element_name = "new-layer"
+        self.card._element_layer.pending = "new-layer"
         self.card._preferences[ModuleSupports.TAGS.value].pending = {"t"}
-        self.card._orig_label_values = {"a": "old"}
-        self.card._pend_label_values = {"a": "new"}
+        self.card._label_values.original = {"a": "old"}
+        self.card._label_values.pending = {"a": "new"}
 
     def test_failed_layer_write_keeps_every_value_pending(self) -> None:
         self.logic.set_module_layer_id.return_value = False
         self.assertFalse(self.card.apply())
-        self.assertEqual(self.card._orig_element_name, "")
-        self.assertEqual(self.card._pend_element_name, "new-layer")
+        self.assertEqual(self.card._element_layer.original, "")
+        self.assertEqual(self.card._element_layer.pending, "new-layer")
         self.assertEqual(self.card._preferences[ModuleSupports.TAGS.value].original, set())
-        self.assertEqual(self.card._orig_label_values, {"a": "old"})
+        self.assertEqual(self.card._label_values.original, {"a": "old"})
         self.assertTrue(self.card.has_pending_changes())
         # The other values were still written, so the next Confirm only has to retry.
         self.logic.save_module_preference_ids.assert_called_once()
@@ -161,7 +161,7 @@ class ModuleCardKeepsFailedValuesPendingTest(_LoggedCase):
         for name in ("set_module_layer_id", "save_module_preference_ids", "save_module_label_value"):
             getattr(self.logic, name).return_value = True
         self.assertTrue(self.card.apply())
-        self.assertEqual(self.card._orig_element_name, "new-layer")
+        self.assertEqual(self.card._element_layer.original, "new-layer")
         self.assertEqual(self.card._preferences[ModuleSupports.TAGS.value].original, {"t"})
         self.assertFalse(self.card.has_pending_changes())
 
@@ -200,17 +200,17 @@ class BaseLayersCardTest(_LoggedCase):
     def card(self, mode: str) -> SettingsProjectBaseLayersCard:
         card = SettingsProjectBaseLayersCard(LANG)
         self.addCleanup(card.deleteLater)
-        card._orig_setup_mode = card._pend_setup_mode = mode
+        card._setup_mode.original = card._setup_mode.pending = mode
         card._update_geospatial_mode_ui()
         return card
 
     def test_failed_save_keeps_the_card_pending(self) -> None:
         card = self.card(SettingsProjectBaseLayersCard.SETUP_MODE_GEOSPATIAL)
-        card._pend_setup_mode = SettingsProjectBaseLayersCard.SETUP_MODE_MANUAL
+        card._setup_mode.pending = SettingsProjectBaseLayersCard.SETUP_MODE_MANUAL
         with patch.object(card._settings_service, "geospatial_setup_mode"), \
                 patch.object(card._service, "save_state", side_effect=RuntimeError("read-only project")):
             self.assertFalse(card.apply())
-        self.assertEqual(card._orig_setup_mode, SettingsProjectBaseLayersCard.SETUP_MODE_GEOSPATIAL)
+        self.assertEqual(card._setup_mode.original, SettingsProjectBaseLayersCard.SETUP_MODE_GEOSPATIAL)
         self.assertTrue(card.has_pending_changes())
 
     def test_good_save_is_clean(self) -> None:
@@ -240,21 +240,21 @@ class BaseLayersCardTest(_LoggedCase):
         self.assertEqual(ask.call_args.kwargs["default"], LANG.translate(TranslationKeys.CANCEL_BUTTON))
         mode_write.assert_not_called()
         save.assert_not_called()
-        self.assertEqual(card._pend_setup_mode, SettingsProjectBaseLayersCard.SETUP_MODE_MANUAL)
+        self.assertEqual(card._setup_mode.pending, SettingsProjectBaseLayersCard.SETUP_MODE_MANUAL)
         self.assertTrue(card.has_pending_changes())
 
     def test_cancel_keeps_geospatial(self) -> None:
         card = self.card(SettingsProjectBaseLayersCard.SETUP_MODE_GEOSPATIAL)
         with patch.object(ModernMessageDialog, "ask_yes_no", return_value=False):
             card._geospatial_button.click()
-        self.assertEqual(card._pend_setup_mode, SettingsProjectBaseLayersCard.SETUP_MODE_GEOSPATIAL)
+        self.assertEqual(card._setup_mode.pending, SettingsProjectBaseLayersCard.SETUP_MODE_GEOSPATIAL)
         self.assertFalse(card.has_pending_changes())
 
     def test_a_failing_dialog_does_not_escape_the_click(self) -> None:
         card = self.card(SettingsProjectBaseLayersCard.SETUP_MODE_GEOSPATIAL)
         with patch.object(ModernMessageDialog, "ask_yes_no", side_effect=RuntimeError("deleted")):
             card._on_geospatial_button_clicked()
-        self.assertEqual(card._pend_setup_mode, SettingsProjectBaseLayersCard.SETUP_MODE_GEOSPATIAL)
+        self.assertEqual(card._setup_mode.pending, SettingsProjectBaseLayersCard.SETUP_MODE_GEOSPATIAL)
 
 
 if __name__ == "__main__":

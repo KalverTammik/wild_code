@@ -23,6 +23,13 @@ class SettingsSetupGuard:
         SettingDialogPlaceholders.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE,
     }
 
+    # A module that supports a preference list needs at least one saved choice in it.
+    _PREFERENCE_REQUIREMENTS = (
+        ("supports_statuses", ModuleSupports.STATUSES, "preferred-statuses"),
+        ("supports_types", ModuleSupports.TYPES, "preferred-types"),
+        ("supports_tags", ModuleSupports.TAGS, "preferred-tags"),
+    )
+
     @staticmethod
     def missing_requirements(
         module_key: str,
@@ -47,20 +54,26 @@ class SettingsSetupGuard:
         if supports_archive and not str(layer_ids.get("archive") or "").strip():
             missing.append("archive-layer")
 
-        if bool(registration.get("supports_statuses")):
-            if not list(logic.load_module_preference_ids(key, support_key=ModuleSupports.STATUSES.value)):
-                missing.append("preferred-statuses")
-            if not list(ProjectBoardStatusRules.load_not_started_status_ids(key)):
+        for flag, support, requirement in SettingsSetupGuard._PREFERENCE_REQUIREMENTS:
+            if not registration.get(flag):
+                continue
+            if not list(logic.load_module_preference_ids(key, support_key=support.value)):
+                missing.append(requirement)
+            # A status module's project board also needs its not-started statuses.
+            if support is ModuleSupports.STATUSES and not list(ProjectBoardStatusRules.load_not_started_status_ids(key)):
                 missing.append("not-started-statuses")
 
-        if bool(registration.get("supports_types")):
-            if not list(logic.load_module_preference_ids(key, support_key=ModuleSupports.TYPES.value)):
-                missing.append("preferred-types")
+        missing.extend(
+            SettingsSetupGuard._missing_labels(logic, key, registration, include_project_folder_labels)
+        )
+        return missing
 
-        if bool(registration.get("supports_tags")):
-            if not list(logic.load_module_preference_ids(key, support_key=ModuleSupports.TAGS.value)):
-                missing.append("preferred-tags")
-
+    @staticmethod
+    def _missing_labels(
+        logic: SettingsLogic, key: str, registration: Mapping[str, Any], include_project_folder_labels: bool
+    ) -> list[str]:
+        """The module's label settings that are empty, as "label:<key>"."""
+        missing = []
         for label_def in registration.get("module_labels") or []:
             if not isinstance(label_def, dict):
                 continue
@@ -69,10 +82,8 @@ class SettingsSetupGuard:
                 continue
             if not include_project_folder_labels and label_key in SettingsSetupGuard._PROJECT_FOLDER_LABEL_KEYS:
                 continue
-            label_value = logic.load_module_label_value(key, label_key)
-            if not str(label_value or "").strip():
+            if not str(logic.load_module_label_value(key, label_key) or "").strip():
                 missing.append(f"label:{label_key}")
-
         return missing
 
     @staticmethod

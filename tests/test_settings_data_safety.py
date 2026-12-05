@@ -186,10 +186,10 @@ class BaseLayersResetTest(DialogCase):
     def card(self) -> SettingsProjectBaseLayersCard:
         card = SettingsProjectBaseLayersCard(LANG)
         self.addCleanup(card.deleteLater)
-        card._orig_enabled = card._pend_enabled = True
-        card._orig_layers = {key: "" for key in ProjectBaseLayerKeys.ORDER}
-        card._orig_layers[ProjectBaseLayerKeys.ORDER[0]] = "layer-1"
-        card._pend_layers = dict(card._orig_layers)
+        card._evel_enabled.original = card._evel_enabled.pending = True
+        card._layer_ids.original = {key: "" for key in ProjectBaseLayerKeys.ORDER}
+        card._layer_ids.original[ProjectBaseLayerKeys.ORDER[0]] = "layer-1"
+        card._layer_ids.pending = dict(card._layer_ids.original)
         return card
 
     def test_no_reset_without_a_yes(self) -> None:
@@ -210,8 +210,8 @@ class BaseLayersResetTest(DialogCase):
             self.assertTrue(card.has_pending_changes())
             card.revert()
         self.assertFalse(card.has_pending_changes())
-        self.assertEqual(card._pend_layers[ProjectBaseLayerKeys.ORDER[0]], "layer-1")
-        self.assertTrue(card._pend_enabled)
+        self.assertEqual(card._layer_ids.pending[ProjectBaseLayerKeys.ORDER[0]], "layer-1")
+        self.assertTrue(card._evel_enabled.pending)
 
     def test_confirm_saves_the_reset(self) -> None:
         card = self.card()
