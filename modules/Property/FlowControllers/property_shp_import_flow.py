@@ -3,20 +3,25 @@
 import os
 from dataclasses import dataclass
 from enum import Enum
+from time import monotonic
 from typing import Optional
 
 from qgis.PyQt.QtWidgets import QFileDialog
 from qgis.core import QgsVectorLayer
-from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtCore import QCoreApplication, QEventLoop, QTimer
 
-from ....constants.file_paths import QmlPaths
 from ....constants.layer_constants import IMPORT_PROPERTY_TAG
 from ....engines.LayerCreationEngine import (
     MailablGroupFolders,
+    ShapefileCopyState,
     ShapefileImportCancelled,
     ShapefileImportProgress,
+    copy_shapefile_off_thread,
     get_layer_engine,
 )
+from ....python.workers import FunctionWorker, start_worker
+from ..dialogs.shp_county_picker_dialog import ShpCountyPickerDialog
+from .shp_county_filter import county_filter_expression, mark_import_counties, read_counties
 from ....languages.language_manager import LanguageManager
 from ....languages.translation_keys import TranslationKeys
 from ....Logs.python_fail_logger import PythonFailLogger
@@ -97,14 +102,48 @@ class _ImportProgressWindow:
             self._dialog = None
 
 
+def _run_on_worker(on_tick, func, *args):
+    """Run func(*args) on a worker thread and wait for it while the GUI keeps running.
+
+    on_tick, when given, is called every 200 ms on the GUI thread (progress, cancel). Returns
+    func's result, or None when it raised (the worker has logged it).
+    """
+    outcome: dict = {}
+    loop = QEventLoop()
+
+    def finished(result) -> None:
+        outcome["result"] = result
+        loop.quit()
+
+    worker = FunctionWorker(func, *args)
+    worker.finished.connect(finished)
+    worker.error.connect(lambda _message: loop.quit())
+    timer = QTimer()
+    timer.setInterval(200)
+    if on_tick is not None:
+        timer.timeout.connect(on_tick)
+        timer.start()
+    start_worker(worker)
+    try:
+        loop.exec()
+    finally:
+        timer.stop()
+    return outcome.get("result")
+
+
 class SHPLayerLoader:
     """Load a Shapefile into the canonical property import memory layer."""
 
-    def __init__(self, parent_widget=None, target_group=None):
+    # Trial: copy on a worker thread and add the finished layer to the project in one step.
+    off_thread = False
+    _started = 0.0  # monotonic() when the copy started; the success message shows the duration
+
+    def __init__(self, parent_widget=None, target_group=None, off_thread: bool = False):
         self.parent = parent_widget
         self.target_group = target_group or MailablGroupFolders.NEW_PROPERTIES
         self.lang_manager = LanguageManager()
         self.engine = get_layer_engine()
+        self.off_thread = off_thread
 
     def load_shp_layer(self) -> SHPLoadResult:
         PythonFailLogger.log("shp_loader_start", module="property")
@@ -128,11 +167,21 @@ class SHPLayerLoader:
                 error_message=self.lang_manager.translate(TranslationKeys.INVALID_SHAPEFILE_MESSAGE),
             )
 
+        counties: list[str] = []
+        if self.off_thread:
+            counties_cancelled, counties = self._choose_counties(file_path)
+            if counties_cancelled:
+                return SHPLoadResult(SHPLoadStatus.CANCELLED)
+
         bootstrap_cancelled, bootstrap_path = self._choose_bootstrap_path(file_path)
         if bootstrap_cancelled:
             return SHPLoadResult(SHPLoadStatus.CANCELLED)
 
-        memory_layer, cancelled = self._import_to_memory_layer(shp_layer, layer_name)
+        self._started = monotonic()
+        if self.off_thread:
+            memory_layer, cancelled = self._import_off_thread(file_path, layer_name, counties)
+        else:
+            memory_layer, cancelled = self._import_to_memory_layer(shp_layer, layer_name)
         if cancelled:
             return SHPLoadResult(SHPLoadStatus.CANCELLED)
         PythonFailLogger.log(
@@ -157,11 +206,14 @@ class SHPLayerLoader:
         return self._finish_import(memory_layer, layer_name, bootstrap_path)
 
     def _finish_import(self, memory_layer: QgsVectorLayer, layer_name: str, bootstrap_path: str) -> SHPLoadResult:
-        """Tag and style the new import layer, create the GeoPackage layers when asked, then replace the old import."""
+        """Tag the new import layer, create the GeoPackage layers when asked, then replace the old import.
+
+        The engine has styled the layer already. Loading the QML again here would also clear the
+        off-thread layer's scale limit: loadNamedStyle resets the scale-based visibility.
+        """
         memory_layer.setCustomProperty(IMPORT_PROPERTY_TAG, "true")
         if memory_layer.isEditable():
             memory_layer.commitChanges()
-        self.engine.apply_qml_style(memory_layer, QmlPaths.MAAMET_IMPORT)
 
         bootstrap_result = None
         if bootstrap_path:
@@ -177,15 +229,23 @@ class SHPLayerLoader:
         replaced_names = self._remove_previous_import_layers(memory_layer)
 
         feature_count = memory_layer.featureCount()
+        seconds = round(monotonic() - self._started, 1)
         PythonFailLogger.log(
             "shp_loader_success",
             module="property",
-            extra={"layer": memory_layer.name(), "feature_count": feature_count},
+            extra={
+                "layer": memory_layer.name(),
+                "feature_count": feature_count,
+                "seconds": seconds,
+                "method": "off_thread" if self.off_thread else "gui_thread",
+            },
         )
 
+        message = self._success_message(layer_name, feature_count, replaced_names, bootstrap_result, bootstrap_path)
+        duration = self.lang_manager.translate(TranslationKeys.SHAPEFILE_IMPORT_DURATION).format(seconds=seconds)
         ModernMessageDialog.show_info(
             self.lang_manager.translate(TranslationKeys.SHAPEFILE_LOADED_SUCCESSFULLY),
-            self._success_message(layer_name, feature_count, replaced_names, bootstrap_result, bootstrap_path),
+            f"{message}\n\n{duration}",
         )
         return SHPLoadResult(
             SHPLoadStatus.SUCCESS,
@@ -206,6 +266,72 @@ class SHPLayerLoader:
         finally:
             progress_window.close()
         return memory_layer, progress_window.cancelled
+
+    def _import_off_thread(
+        self, file_path: str, layer_name: str, counties: list[str]
+    ) -> tuple[Optional[QgsVectorLayer], bool]:
+        """Copy on a worker thread behind the same progress window, then add the finished layer.
+
+        counties limits the copy to them; empty loads the whole file. The project and the map
+        never see a half-built layer, so the canvas does not redraw a growing layer during the
+        copy. Returns (layer, cancelled) like _import_to_memory_layer.
+        """
+        self.engine.remove_import_layer_named(layer_name)
+        state = ShapefileCopyState()
+        progress_window = _ImportProgressWindow(self.parent, self.lang_manager)
+
+        def show_progress() -> None:
+            if not state.total or state.cancel_requested.is_set():
+                return
+            try:
+                progress_window(state.report())
+            except ShapefileImportCancelled:  # a timer slot must not raise
+                state.cancel_requested.set()
+
+        expression = county_filter_expression(counties) if counties else ""
+        try:
+            layer = _run_on_worker(show_progress, copy_shapefile_off_thread, file_path, layer_name, state, expression)
+        finally:
+            progress_window.close()
+
+        cancelled = state.cancel_requested.is_set()
+        if cancelled or layer is None:
+            return None, cancelled
+        if counties:
+            mark_import_counties(layer, counties)
+        return self.engine.adopt_import_layer(layer, self.target_group), False
+
+    def _choose_counties(self, file_path: str) -> tuple[bool, list[str]]:
+        """Ask which counties to load; returns (cancelled, counties), empty counties for the whole file.
+
+        No question when the file has one county or none (a county download, or no county field).
+        """
+        window = ProgressDialogModern(
+            title=self.lang_manager.translate(TranslationKeys.LAYER_IMPORT_TITLE),
+            maximum=0,
+            parent=self.parent,
+        )
+        window.cancel_button.hide()  # the read cannot stop halfway; it takes a few seconds
+        window.update(value=0, text1=self.lang_manager.translate(TranslationKeys.SHP_COUNTY_READING))
+        window.show()
+        started = monotonic()
+        try:
+            available = _run_on_worker(None, read_counties, file_path) or []
+        finally:
+            window.close()
+        PythonFailLogger.log(
+            "shp_loader_counties_read",
+            module="property",
+            extra={"count": len(available), "seconds": round(monotonic() - started, 1)},
+        )
+        if len(available) < 2:
+            return False, []
+        chosen = ShpCountyPickerDialog.choose(available, self.parent)
+        if chosen is None:
+            return True, []
+        if len(chosen) == len(available):
+            return False, []
+        return False, chosen
 
     def _discard_after_bootstrap_failure(self, memory_layer, bootstrap_result) -> SHPLoadResult:
         doomed = memory_layer.id()

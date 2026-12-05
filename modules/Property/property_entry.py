@@ -43,10 +43,10 @@ def start_remove_selected_flow(**kwargs):
     return PropertySelectionActionService.start_settings_remove_flow(**kwargs)
 
 
-def load_property_layer_from_shp(parent) -> SHPLoadResult:
-    """Ask for a Shapefile and load it as the property import layer.
+def load_property_layer_from_shp(parent, off_thread: bool = False) -> SHPLoadResult:
+    """Ask for a Shapefile and load it as the property import layer (off_thread: the copy trial).
 
     Shows the file pickers, the bootstrap questions, the progress window and the success
     message itself. Returns the result; on FAILED the caller shows error_title/error_message.
     """
-    return SHPLayerLoader(parent).load_shp_layer()
+    return SHPLayerLoader(parent, off_thread=off_thread).load_shp_layer()

@@ -79,6 +79,11 @@ class PropertyManagementUI(SettingsBaseCard):
             self.lang_manager.translate(TranslationKeys.ADD_SHP_FILE),
             cw,
         )
+        # Trial of the off-thread Shapefile copy, beside the usual button so the two can be compared.
+        self.btn_add_shp_off_thread = QPushButton(
+            self.lang_manager.translate(TranslationKeys.ADD_SHP_FILE_OFF_THREAD),
+            cw,
+        )
         self.btn_add_property = QPushButton(
             self.lang_manager.translate(TranslationKeys.ADD_PROPERTY),
             cw,
@@ -96,18 +101,21 @@ class PropertyManagementUI(SettingsBaseCard):
 
         self.btn_open_maa_amet.clicked.connect(self._handle_maa_amet_page)
         self.btn_add_shp.clicked.connect(self._handle_file_import)
+        self.btn_add_shp_off_thread.clicked.connect(lambda: self._handle_file_import(off_thread=True))
         self.btn_add_property.clicked.connect(self._on_add_property_clicked)
         self.btn_remove_property.clicked.connect(self._on_remove_property_clicked)
         self.btn_generate_search_field.clicked.connect(self._on_generate_search_field_clicked)
 
         self.btn_open_maa_amet.setObjectName("ConfirmButton")
         self.btn_add_shp.setObjectName("ConfirmButton")
+        self.btn_add_shp_off_thread.setObjectName("ConfirmButton")
         self.btn_add_property.setObjectName("ConfirmButton")
         self.btn_remove_property.setObjectName("ConfirmButton")
         self.btn_generate_search_field.setObjectName("ConfirmButton")
 
         self.btn_open_maa_amet.setProperty("variant", ButtonVariant.WARNING)
         self.btn_add_shp.setProperty("variant", ButtonVariant.PRIMARY)
+        self.btn_add_shp_off_thread.setProperty("variant", ButtonVariant.PRIMARY)
         self.btn_add_property.setProperty("variant", ButtonVariant.SUCCESS)
         self.btn_remove_property.setProperty("variant", ButtonVariant.DANGER)
         self.btn_generate_search_field.setProperty("variant", ButtonVariant.WARNING)
@@ -115,6 +123,7 @@ class PropertyManagementUI(SettingsBaseCard):
 
         btn_row.addWidget(self.btn_open_maa_amet)
         btn_row.addWidget(self.btn_add_shp)
+        btn_row.addWidget(self.btn_add_shp_off_thread)
         btn_row.addWidget(self.btn_add_property)
         btn_row.addWidget(self.btn_remove_property)
         btn_row.addWidget(self.btn_generate_search_field)
@@ -135,10 +144,12 @@ class PropertyManagementUI(SettingsBaseCard):
             tooltip = self.lang_manager.translate(TranslationKeys.SETTINGS_GEOSPATIAL_STATUS_ACTIVE)
             self.btn_open_maa_amet.setToolTip(tooltip)
             self.btn_add_shp.setToolTip(tooltip)
+            self.btn_add_shp_off_thread.setToolTip(tooltip)
         else:
             self.btn_open_maa_amet.setEnabled(True)
             self.btn_open_maa_amet.setToolTip("")
             self.btn_add_shp.setToolTip("")
+            self.btn_add_shp_off_thread.setToolTip("")
         # The add and remove buttons follow the layers in both modes.
         self._update_button_states()
 
@@ -271,9 +282,9 @@ class PropertyManagementUI(SettingsBaseCard):
             lang.translate(TranslationKeys.WEB_PAGE_OPEN_FAILED).format(url=url or "-"),
         )
 
-    def _handle_file_import(self):
+    def _handle_file_import(self, off_thread: bool = False):
         """Load property data from a Shapefile through the Property module."""
-        result = load_property_layer_from_shp(self)
+        result = load_property_layer_from_shp(self, off_thread=off_thread)
         if result.success:
             self._invalidate_shp_feature_cache()
             if result.bootstrap_created:
@@ -365,6 +376,7 @@ class PropertyManagementUI(SettingsBaseCard):
         # 3) Apply to buttons. Geospatial setup has no SHP import of its own, but adding
         # still needs a loaded import layer: the add dialog lists only its features.
         self.btn_add_shp.setEnabled(shp_en and not self._geospatial_mode_active)
+        self.btn_add_shp_off_thread.setEnabled(shp_en and not self._geospatial_mode_active)
         self.btn_add_property.setEnabled(add_en)
         self.btn_add_property.setToolTip(
             "" if add_en else self.lang_manager.translate(TranslationKeys.PROPERTY_ADD_NO_IMPORT_LAYER_TOOLTIP)

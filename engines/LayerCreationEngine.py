@@ -11,9 +11,12 @@ This engine provides comprehensive layer management services including:
 """
 
 import os
+import threading
 from dataclasses import dataclass
 from typing import Callable, Optional
 from qgis.core import (
+    QgsApplication,
+    QgsFeatureRequest,
     QgsMapLayer,
     QgsProject,
     QgsVectorLayer,
@@ -27,7 +30,7 @@ from qgis.PyQt.QtXml import QDomDocument
 # Local imports
 from ..constants.file_paths import QmlPaths
 
-from ..constants.layer_constants import DEFAULT_CRS
+from ..constants.layer_constants import DEFAULT_CRS, IMPORT_LAYER_MIN_SCALE
 from ..Logs.python_fail_logger import PythonFailLogger
 from ..constants.module_names import Module
 
@@ -53,6 +56,30 @@ class ShapefileImportProgress:
     done: int
     total: int
     copied: int
+
+
+# Features per addFeatures call when an import copies a Shapefile into a memory layer.
+COPY_BATCH_SIZE = 5000
+
+
+class ShapefileCopyState:
+    """Progress and cancel request shared between copy_shapefile_off_thread and the GUI thread.
+
+    The worker writes the counters and the GUI thread only reads them, so plain ints are enough.
+    total is the number of features in the file; done is how far the read has got in it (with a
+    filter, the file position, so the bar moves also over rows the filter skips); copied is how
+    many features the new layer holds.
+    """
+
+    def __init__(self) -> None:
+        self.stage = ShapefileImportProgress.COPYING
+        self.total = 0
+        self.done = 0
+        self.copied = 0
+        self.cancel_requested = threading.Event()
+
+    def report(self) -> ShapefileImportProgress:
+        return ShapefileImportProgress(self.stage, self.done, self.total, self.copied)
 
 
 # Global layer engine instance
@@ -194,19 +221,7 @@ class LayerCreationEngine:
 
         # Create URI for memory layer
         if template_layer:
-            # Create memory layer with proper URI, not template's file URI
-            geometry_type = self._get_geometry_type_string(template_layer.geometryType())
-            uri = f"{geometry_type}?crs={template_layer.crs().authid()}"
-            new_layer = QgsVectorLayer(uri, layer_name, 'memory')
-
-            # Copy fields from template
-            if template_layer.fields():
-                # Use data provider to set fields for memory layer
-                new_layer.dataProvider().addAttributes(template_layer.fields())
-                new_layer.updateFields()
-            if template_layer.crs():
-                new_layer.setCrs(template_layer.crs())
-
+            new_layer = self.empty_memory_copy(template_layer, layer_name)
         else:
             # Create from specifications
             uri = f"{geometry_type}?crs={crs.authid() if crs else DEFAULT_CRS}"
@@ -223,7 +238,23 @@ class LayerCreationEngine:
         self.project.addMapLayer(new_layer, False)  # Don't add to legend yet
         return new_layer
 
-    def _get_geometry_type_string(self, geometry_type: Qgis.GeometryType) -> str:
+    @classmethod
+    def empty_memory_copy(cls, template_layer: QgsVectorLayer, layer_name: str) -> QgsVectorLayer:
+        """A memory layer with the template's geometry type, CRS and fields, outside the project.
+
+        Touches no project, so it also runs on a worker thread.
+        """
+        geometry_type = cls._get_geometry_type_string(template_layer.geometryType())
+        new_layer = QgsVectorLayer(f"{geometry_type}?crs={template_layer.crs().authid()}", layer_name, "memory")
+        if template_layer.fields():
+            new_layer.dataProvider().addAttributes(template_layer.fields())
+            new_layer.updateFields()
+        if template_layer.crs():
+            new_layer.setCrs(template_layer.crs())
+        return new_layer
+
+    @staticmethod
+    def _get_geometry_type_string(geometry_type: Qgis.GeometryType) -> str:
         """Convert QGIS geometry type to string for memory layer URI."""
         type_map = {
             Qgis.GeometryType.Point: "Point",
@@ -359,7 +390,7 @@ class LayerCreationEngine:
         # For memory layers, we don't need edit mode since we use provider.addFeatures() directly
 
         # Batch processing setup - configurable for different environments
-        batch_size = batch_size if batch_size and batch_size > 0 else 5000
+        batch_size = batch_size if batch_size and batch_size > 0 else COPY_BATCH_SIZE
         features_added = 0
         progress_update_interval = progress_update_interval if progress_update_interval and progress_update_interval > 0 else 2000
 
@@ -438,6 +469,86 @@ class LayerCreationEngine:
             PythonFailLogger.log_exception(exc, module=Module.PROPERTY.value, event="layer_import_discard_failed")
             return
         self.remove_layers(lambda candidate: candidate.id() == layer_id)
+
+    def remove_import_layer_named(self, layer_name: str) -> list[str]:
+        """Remove the memory layer an import of `layer_name` would replace, before the copy starts.
+
+        As in create_import_layer: holding the old and the new copy of all of Estonia at once
+        took the peak memory from 2.3 GB to 4.2 GB.
+        """
+        memory_name = f"{layer_name}_memory"
+        return self.remove_layers(lambda other: other.name() == memory_name and other.providerType() == "memory")
+
+    def adopt_import_layer(self, layer: QgsVectorLayer, group_name: str) -> QgsVectorLayer:
+        """Put a finished layer from copy_shapefile_off_thread into the project, styled and in its group.
+
+        The caller has removed the old layer of the same name with remove_import_layer_named first.
+        """
+        group = self.group_for(group_name)
+        self.apply_qml_style(layer, QmlPaths.MAAMET_IMPORT)
+        # After the style: loading a QML clears the scale-based visibility.
+        layer.setScaleBasedVisibility(True)
+        layer.setMinimumScale(IMPORT_LAYER_MIN_SCALE)
+        self.project.addMapLayer(layer, False)
+        group.addLayer(layer)
+        return layer
+
+
+def copy_shapefile_off_thread(
+    source_path: str,
+    layer_name: str,
+    state: ShapefileCopyState,
+    filter_expression: str = "",
+) -> Optional[QgsVectorLayer]:
+    """Copy a Shapefile into a new memory layer with a spatial index, on a worker thread.
+
+    filter_expression keeps only the matching features. It goes in the request, not in a subset
+    string: OGR then filters while reading, and a subset string would first count the whole file
+    again (9-16 s for all of Estonia).
+
+    Never touches the project: the GUI thread adds the result with adopt_import_layer. Returns None
+    when the source cannot be read, a batch fails or state.cancel_requested is set. The layer it
+    returns already belongs to the GUI thread.
+    """
+    source = QgsVectorLayer(source_path, layer_name, "ogr")
+    if not source.isValid():
+        PythonFailLogger.log("layer_import_invalid_source", module=Module.PROPERTY.value)
+        return None
+    layer = LayerCreationEngine.empty_memory_copy(source, f"{layer_name}_memory")
+    provider = layer.dataProvider()
+    state.total = source.featureCount()
+    request = QgsFeatureRequest()
+    if filter_expression:
+        request.setFilterExpression(filter_expression)
+
+    batch = []
+    for feature in source.getFeatures(request):
+        batch.append(feature)
+        if len(batch) < COPY_BATCH_SIZE:
+            continue
+        if state.cancel_requested.is_set():
+            PythonFailLogger.log("layer_import_cancelled", module=Module.PROPERTY.value,
+                                 extra={"copied": state.copied, "total": state.total})
+            return None
+        if not provider.addFeatures(batch):
+            PythonFailLogger.log("layer_import_batch_failed", module=Module.PROPERTY.value, extra={"size": len(batch)})
+            return None
+        state.copied += len(batch)
+        state.done = max(state.copied, batch[-1].id() + 1) if filter_expression else state.copied
+        batch.clear()
+    if batch:
+        if not provider.addFeatures(batch):
+            PythonFailLogger.log("layer_import_batch_failed", module=Module.PROPERTY.value,
+                                 extra={"size": len(batch), "final": True})
+            return None
+        state.copied += len(batch)
+    state.done = state.total
+
+    state.stage = ShapefileImportProgress.FINALIZING
+    layer.updateExtents()
+    provider.createSpatialIndex()
+    layer.moveToThread(QgsApplication.instance().thread())
+    return layer
 
 
 def get_layer_engine() -> LayerCreationEngine:

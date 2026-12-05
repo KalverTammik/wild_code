@@ -24,7 +24,7 @@ from ....ui.theme_manager import ThemeManager
 class PropertyArchivePlanDialog(QDialog):
     """Read-only review of missing-property actions before they are applied."""
 
-    def __init__(self, *, scope, candidates: list[dict], parent=None):
+    def __init__(self, *, scope, candidates: list[dict], import_counties: tuple[str, ...] = (), parent=None):
         super().__init__(parent)
         self._lang = LanguageManager()
         self.setWindowTitle(self._lang.translate(TranslationKeys.PROPERTY_ARCHIVE_PLAN_TITLE))
@@ -37,6 +37,8 @@ class PropertyArchivePlanDialog(QDialog):
         layout.setSpacing(10)
         layout.addWidget(self._build_scope_label(scope))
         layout.addWidget(self._build_intro(len(candidates)))
+        if import_counties:
+            layout.addWidget(self._build_partial_import_warning(import_counties))
         layout.addWidget(self._build_table(candidates), 1)
         completeness_checkbox = self._build_completeness_checkbox()
         layout.addWidget(completeness_checkbox)
@@ -65,6 +67,18 @@ class PropertyArchivePlanDialog(QDialog):
         intro.setWordWrap(True)
         intro.setObjectName("SelectionInfo")
         return intro
+
+    def _build_partial_import_warning(self, import_counties: tuple[str, ...]) -> QLabel:
+        """The import holds only some counties: a property that moved to another one looks deleted."""
+        warning = QLabel(
+            self._lang.translate(TranslationKeys.PROPERTY_ARCHIVE_PLAN_PARTIAL_IMPORT).format(
+                counties=", ".join(import_counties),
+            ),
+            self,
+        )
+        warning.setWordWrap(True)
+        warning.setObjectName("PartialImportWarning")
+        return warning
 
     def _build_table(self, candidates: list[dict]) -> QTableWidget:
         table = QTableWidget(len(candidates), 5, self)
@@ -140,10 +154,11 @@ class PropertyArchivePlanDialog(QDialog):
         return buttons
 
     @classmethod
-    def confirm(cls, *, scope, candidates: list[dict], parent=None) -> bool:
+    def confirm(cls, *, scope, candidates: list[dict], import_counties: tuple[str, ...] = (), parent=None) -> bool:
         dialog = cls(
             scope=scope,
             candidates=candidates,
+            import_counties=import_counties,
             parent=parent,
         )
         return dialog.exec() == QDialog.DialogCode.Accepted

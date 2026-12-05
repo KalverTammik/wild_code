@@ -14,6 +14,7 @@ from .....ui.messages_helper import ModernMessageDialog
 from .....constants.cadastral_fields import Katastriyksus
 from ..PropertyArchivePlanDialog import PropertyArchivePlanDialog
 from .....Logs.python_fail_logger import PythonFailLogger
+from ...FlowControllers.shp_county_filter import import_counties
 from ...FlowControllers.property_archive_scope_reader import (
     archive_candidate_row,
     find_import_tunnused,
@@ -275,6 +276,7 @@ class PropertyArchivePlanMixin:
         if not PropertyArchivePlanDialog.confirm(
             scope=self._archive_scope_snapshot,
             candidates=candidate_rows,
+            import_counties=import_counties(MapHelpers.get_layer_by_tag(IMPORT_PROPERTY_TAG)),
             parent=self,
         ):
             return
