@@ -3,7 +3,6 @@ from .translation_keys import (
     ToolbarTranslationKeys,
     DialogLabels,
     FolderNamingTranslationKeys,
-    SettingDialogPlaceholders,
 )
 
 TRANSLATIONS = {
@@ -515,6 +514,7 @@ TRANSLATIONS = {
     TranslationKeys.PROJECT_FOLDER_DESTINATION_INVALID: "Projekti nimest ei õnnestunud moodustada turvalist sihtkausta.",
     TranslationKeys.PROJECT_FOLDER_NUMBER_MISSING: "Valitud kaustanime reegel sisaldab projekti numbrit, kuid projektil number puudub. Kausta ei loodud.",
     TranslationKeys.PROJECT_FOLDER_ALREADY_EXISTS: "Kaust on sihtkohas juba olemas:\n{path}",
+    TranslationKeys.PROJECT_FOLDER_ALREADY_LINKED: "Sellel projektil on kaust juba olemas:\n{path}\n\nTeist kausta ei looda.",
     TranslationKeys.PROJECT_FOLDER_COPY_FAILED: "Projektikausta loomine ebaõnnestus:\n{error}",
     TranslationKeys.PROJECT_FOLDER_LINK_CONFIRM: "Kas soovid lisada genereeritud kausta tee Kavitro projektile?\n\nKaust:\n{path}",
     TranslationKeys.PROJECT_FOLDER_LINK_UPDATE_FAILED: "Kaust on failisüsteemis olemas, kuid kaustatee salvestamine Kavitro projektile ebaõnnestus.\n\nKaust:\n{path}\n\nViga:\n{error}",
@@ -1129,14 +1129,11 @@ TRANSLATIONS = {
     ,TranslationKeys.PROJECT_BOARD_NOT_STARTED_STATUS_DESCRIPTION: "Vali taustastaatused, mille korral kuvatakse selle mooduli kanded projekti ülevaate tahvlil veerus Alustamata."
     ,DialogLabels.PROJECTS_SOURCE_FOLDER: "Projektide lähtekaust"
     ,DialogLabels.PROJECTS_TARGET_FOLDER: "Projektide sihtkaust"
-    ,DialogLabels.PROJECTS_PHOTO_FOLDER: "Projektide fotode kaust"
-    ,DialogLabels.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE: "Eelistatud kausta nime struktuur"
-    ,DialogLabels.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_ENABLED: "Luba eelistatud kausta nime struktuur"
     ,DialogLabels.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE: "Eelistatud kausta nime struktuuri reegel"
     ,DialogLabels.EASEMENT_LAYER_STATUS_MAPPING: "Servituudi kihi staatuste seos"
     ,DialogLabels.PROJECT_BOARD_NOT_STARTED_STATUSES: "Projekti tahvli alustamata staatused"
     ,ToolbarTranslationKeys.MORE_ACTIONS: "Rohkem toiminguid"
-    ,SettingDialogPlaceholders.UNSET: "Määramata"
+    ,DialogLabels.UNSET: "Määramata"
     ,FolderNamingTranslationKeys.TR_EMPTY: "Tühi"
     ,FolderNamingTranslationKeys.TR_PROJECT_NUMBER: "Projekti number"
     ,FolderNamingTranslationKeys.TR_PROJECT_NAME: "Projekti nimi"

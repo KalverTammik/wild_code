@@ -6,7 +6,7 @@ from qgis.PyQt.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushB
 from ....ui.theme_manager import ThemeManager
 from ....constants.module_icons import IconNames
 from ....constants.file_paths import QssPaths
-from ....languages.translation_keys import SettingDialogPlaceholders, TranslationKeys
+from ....languages.translation_keys import DialogLabels, TranslationKeys
 from ....Logs.python_fail_logger import PythonFailLogger
 from ....constants.module_names import Module
 from ....utils.text_helpers import to_bool
@@ -27,7 +27,7 @@ class ModuleLabelsWidget(QFrame):
 
 
     def _not_defined_jet(self) -> str:
-        return self.lang_manager.translate(SettingDialogPlaceholders.UNSET)
+        return self.lang_manager.translate(DialogLabels.UNSET)
 
     def _checkbox_value(self, label_def: dict) -> bool:
         if not label_def:

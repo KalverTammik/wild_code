@@ -3,7 +3,6 @@ from .translation_keys import (
     ToolbarTranslationKeys,
     DialogLabels,
     FolderNamingTranslationKeys,
-    SettingDialogPlaceholders,
 )
 
 TRANSLATIONS = {
@@ -538,6 +537,7 @@ TRANSLATIONS = {
     TranslationKeys.PROJECT_FOLDER_DESTINATION_INVALID: "A safe destination folder could not be created from the project name.",
     TranslationKeys.PROJECT_FOLDER_NUMBER_MISSING: "The selected folder naming rule includes the project number, but this project has no number. The folder was not created.",
     TranslationKeys.PROJECT_FOLDER_ALREADY_EXISTS: "The destination folder already exists:\n{path}",
+    TranslationKeys.PROJECT_FOLDER_ALREADY_LINKED: "This project already has a folder:\n{path}\n\nA second folder is not created.",
     TranslationKeys.PROJECT_FOLDER_COPY_FAILED: "Could not create the project folder:\n{error}",
     TranslationKeys.PROJECT_FOLDER_LINK_CONFIRM: "Do you want to add the generated folder path to the Kavitro project?\n\nFolder:\n{path}",
     TranslationKeys.PROJECT_FOLDER_LINK_UPDATE_FAILED: "The folder exists in the file system, but its path could not be saved to the Kavitro project.\n\nFolder:\n{path}\n\nError:\n{error}",
@@ -1131,14 +1131,11 @@ TRANSLATIONS = {
     ,TranslationKeys.PROJECT_BOARD_NOT_STARTED_STATUS_DESCRIPTION: "Select backend statuses that should place this module's items into the Not started column in the project overview board."
     ,DialogLabels.PROJECTS_SOURCE_FOLDER: "Projects source folder"
     ,DialogLabels.PROJECTS_TARGET_FOLDER: "Projects target folder"
-    ,DialogLabels.PROJECTS_PHOTO_FOLDER: "Projects photo folder"
-    ,DialogLabels.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE: "Prefered folder name structure"
-    ,DialogLabels.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_ENABLED: "Enable prefered folder name structure"
     ,DialogLabels.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE: "Prefered folder name structure rule"
     ,DialogLabels.EASEMENT_LAYER_STATUS_MAPPING: "Easement layer status mapping"
     ,DialogLabels.PROJECT_BOARD_NOT_STARTED_STATUSES: "Project board not started statuses"
     ,ToolbarTranslationKeys.MORE_ACTIONS: "More actions"
-    ,SettingDialogPlaceholders.UNSET: "Unset"
+    ,DialogLabels.UNSET: "Unset"
     ,FolderNamingTranslationKeys.TR_EMPTY: "Empty"
     ,FolderNamingTranslationKeys.TR_PROJECT_NUMBER: "Project Number"
     ,FolderNamingTranslationKeys.TR_PROJECT_NAME: "Project Name"

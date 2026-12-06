@@ -32,3 +32,18 @@ def module_setting_key(module_name: str, suffix: str) -> str:
     """Build the fully-qualified key for a module-scoped setting."""
     normalized = (module_name or "").strip().lower()
     return f"{MODULE_SETTINGS_BASE}/{normalized}/{suffix}"
+
+
+class ModuleLabelKeys:
+    """The stored name of each module label setting (kavitro/modules/<module>/labels/<key>).
+
+    These are storage names, not texts: they never change with the wording of the settings window, or
+    the values users have saved would be lost. Each equals what the old English window text normalised to,
+    so existing settings keep working. The window's own titles come from DialogLabels.
+    """
+
+    PROJECTS_SOURCE_FOLDER = "projects_source_folder"
+    PROJECTS_TARGET_FOLDER = "projects_target_folder"
+    PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE = "name_structure_rule"
+    EASEMENT_LAYER_STATUS_MAPPING = "easement_layer_status_mapping"
+    PROJECT_BOARD_NOT_STARTED_STATUSES = "project_board_not_started_statuses"

@@ -144,50 +144,39 @@ class SettingsLogic:
             archive = self._service.module_archive_layer_name(module_key) or ""
         return {"element": element, "archive": archive}
 
+    @staticmethod
+    def _attempt(event: str, write) -> bool:
+        """Run a settings write; False (and a log line) when it failed, so the card stays pending."""
+        try:
+            write()
+        except Exception as exc:
+            PythonFailLogger.log_exception(exc, module=Module.SETTINGS.value, event=event)
+            return False
+        return True
+
     def set_module_layer_id(self, module_key: str, *, kind: str, layer_name: Optional[str]) -> bool:
         """Persist (or clear) a module's layer mapping; False when the write failed."""
         normalized = (layer_name or "").strip()
-        try:
-            if kind == "archive":
-                if normalized:
-                    self._service.module_archive_layer_name(module_key, value=normalized)
-                else:
-                    self._service.module_archive_layer_name(module_key, clear=True)
-            else:
-                if normalized:
-                    self._service.module_main_layer_name(module_key, value=normalized)
-                else:
-                    self._service.module_main_layer_name(module_key, clear=True)
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.SETTINGS.value,
-                event="settings_set_module_layer_failed",
-            )
-            return False
-        return True
+        setting = self._service.module_archive_layer_name if kind == "archive" else self._service.module_main_layer_name
+        if normalized:
+            return self._attempt("settings_set_module_layer_failed", lambda: setting(module_key, value=normalized))
+        return self._attempt("settings_set_module_layer_failed", lambda: setting(module_key, clear=True))
 
     # --- Module preference helpers -------------------------------------------
     def load_module_preference_ids(self, module_key: str, *, support_key: str) -> Iterable[str]:
         """Fetch stored preference identifiers for the requested capability."""
-        values = SettingsService.load_preferred_ids_by_key(support_key, module_key) or []
-        return values
+        return SettingsService.load_preferred_ids_by_key(support_key, module_key) or []
 
     def save_module_preference_ids(self, module_key: str, *, support_key: str, ids: Iterable[str]) -> bool:
         """Persist tag/status/type selections for a module; False when the write failed."""
         return SettingsService.save_preferred_ids_by_key(support_key, module_key, ids)
 
     def clear_module_preference_ids(self, module_key: str, *, support_key: str) -> None:
-        """Ensure preference storage is cleared for the given capability."""
-        if support_key == ModuleSupports.TAGS.value:
-            self._service.module_preferred_tags(module_key, clear=True)
-        elif support_key == ModuleSupports.TYPES.value:
-            self._service.module_preferred_types(module_key, clear=True)
-        else:
-            self._service.module_preferred_statuses(module_key, clear=True)
+        """Ensure preference storage is cleared for the given capability (statuses when the kind is unknown)."""
+        known = support_key in (ModuleSupports.TAGS.value, ModuleSupports.TYPES.value)
+        self._service.clear_preferred_ids(support_key if known else ModuleSupports.STATUSES.value, module_key)
 
     # --- Module label helpers ----------------------------------------------
-
     def load_module_label_value(self, module_key: str, label_key: str) -> str:
         return self._service.module_label_value(module_key, label_key) or ""
 
@@ -195,37 +184,19 @@ class SettingsLogic:
         values: Dict[str, str] = {}
         for label_def in (module_labels or []):
             key = label_def.get("key") if isinstance(label_def, dict) else None
-            if not key:
-                continue
-            values[key] = self.load_module_label_value(module_key, key) or ""
+            if key:
+                values[key] = self.load_module_label_value(module_key, key)
         return values
 
     def save_module_label_value(self, module_key: str, label_key: str, value: str) -> bool:
-        try:
-            if value is None:
-                self._service.module_label_value(module_key, label_key, clear=True)
-            else:
-                self._service.module_label_value(module_key, label_key, value=value)
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.SETTINGS.value,
-                event="settings_save_label_failed",
-            )
-            return False
-        return True
+        """Save a label value; None clears it. False when the write failed."""
+        if value is None:
+            return self.clear_module_label_value(module_key, label_key)
+        return self._attempt(
+            "settings_save_label_failed",
+            lambda: self._service.module_label_value(module_key, label_key, value=value))
 
     def clear_module_label_value(self, module_key: str, label_key: str) -> bool:
-        try:
-            self._service.module_label_value(module_key, label_key, clear=True)
-        except Exception as exc:
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.SETTINGS.value,
-                event="settings_clear_label_failed",
-            )
-            return False
-        return True
-
-
-
+        return self._attempt(
+            "settings_clear_label_failed",
+            lambda: self._service.module_label_value(module_key, label_key, clear=True))

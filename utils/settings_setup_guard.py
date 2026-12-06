@@ -5,7 +5,7 @@ from typing import Any
 
 from ..languages.translation_keys import TranslationKeys
 from ..constants.module_names import Module, ModuleSupports
-from ..constants.setting_placeholders import SettingDialogPlaceholders
+from ..constants.settings_keys import ModuleLabelKeys
 from .settings_logic import SettingsLogic
 from .project_board_status_rules import ProjectBoardStatusRules
 
@@ -18,9 +18,9 @@ class SettingsSetupGuard:
     """
 
     _PROJECT_FOLDER_LABEL_KEYS = {
-        SettingDialogPlaceholders.PROJECTS_SOURCE_FOLDER,
-        SettingDialogPlaceholders.PROJECTS_TARGET_FOLDER,
-        SettingDialogPlaceholders.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE,
+        ModuleLabelKeys.PROJECTS_SOURCE_FOLDER,
+        ModuleLabelKeys.PROJECTS_TARGET_FOLDER,
+        ModuleLabelKeys.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE,
     }
 
     # A module that supports a preference list needs at least one saved choice in it.

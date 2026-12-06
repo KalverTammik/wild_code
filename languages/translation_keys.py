@@ -192,6 +192,7 @@ class TranslationKeys:
     PROJECT_FOLDER_DESTINATION_INVALID = "project_folder_destination_invalid"
     PROJECT_FOLDER_NUMBER_MISSING = "project_folder_number_missing"
     PROJECT_FOLDER_ALREADY_EXISTS = "project_folder_already_exists"
+    PROJECT_FOLDER_ALREADY_LINKED = "project_folder_already_linked"
     PROJECT_FOLDER_COPY_FAILED = "project_folder_copy_failed"
     PROJECT_FOLDER_LINK_CONFIRM = "project_folder_link_confirm"
     PROJECT_FOLDER_LINK_UPDATE_FAILED = "project_folder_link_update_failed"
@@ -1249,13 +1250,11 @@ class DialogLabels:
     # which is the one key translated in every language table.
     USERNAME_LABEL = "Username:"
     PASSWORD_LABEL = "Password:"
+    UNSET = "Unset"  # shown for a setting that has no value yet
 
     #Setting dialog labels
     PROJECTS_SOURCE_FOLDER = "Projects source folder"
     PROJECTS_TARGET_FOLDER = "Projects target folder"
-    PROJECTS_PHOTO_FOLDER = "Projects photo folder"
-    PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE = "name structure"
-    PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_ENABLED = "name structure enabled"
     PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE = "name structure rule"
     EASEMENT_LAYER_STATUS_MAPPING = "easement layer status mapping"
     PROJECT_BOARD_NOT_STARTED_STATUSES = "project board not started statuses"
@@ -1282,5 +1281,3 @@ class FolderNamingTranslationKeys:
     TR_INVALID_RULE = "Invalid rule"
     TR_SAMPLE_PROJECT_NAME = "My favourite project"
 
-class SettingDialogPlaceholders:
-    UNSET = "Unset"

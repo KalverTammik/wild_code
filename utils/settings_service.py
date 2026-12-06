@@ -10,6 +10,7 @@ from ..constants.settings_keys import (
     INDICATOR_DESIGN,
     INDICATOR_PALETTE,
     LANGUAGE,
+    THEME,
     GEOSPATIAL_SETUP_MODE,
     SETUP_MODE_GEOSPATIAL,
     SETUP_MODE_MANUAL,
@@ -94,6 +95,16 @@ class SettingsService:
         self.set_setting(LANGUAGE, value)
         return value
 
+    def theme(self, value=_UNSET, *, clear: bool = False, default: str = ""):
+        """The chosen colour theme (light or dark)."""
+        if clear:
+            self.clear_setting(THEME)
+            return default
+        if value is _UNSET:
+            return self.get_setting(THEME, default)
+        self.set_setting(THEME, value)
+        return value
+
     def indicator_design(self, value=_UNSET, *, clear: bool = False, default: str = ""):
         return self.plugin_setting(INDICATOR_DESIGN, value=value, clear=clear, default=default)
 
@@ -127,47 +138,24 @@ class SettingsService:
     def map_canvas_search_bar_enabled(self, value=_UNSET, *, clear: bool = False, default: bool = True) -> bool:
         return self._bool_setting(MAP_CANVAS_SEARCH_BAR_ENABLED, value, clear=clear, default=default)
 
-    def map_canvas_panel_collapsed(self, value=_UNSET) -> bool:
-        if value is _UNSET:
-            return str(self.get_setting(MAP_CANVAS_PANEL_COLLAPSED, False)).strip().lower() in ("1", "true")
-        self.set_setting(MAP_CANVAS_PANEL_COLLAPSED, bool(value))
-        return bool(value)
+    def map_canvas_panel_collapsed(self, value=_UNSET, *, clear: bool = False, default: bool = False) -> bool:
+        return self._bool_setting(MAP_CANVAS_PANEL_COLLAPSED, value, clear=clear, default=default)
+
+    def _module_text(self, module_name: str, suffix: str, value, clear: bool):
+        """A module's text setting; an unset one reads as an empty string."""
+        return self.module_setting(module_name, suffix, value=value, clear=clear, default="")
 
     def module_preferred_statuses(self, module_name: str, value=_UNSET, *, clear: bool = False):
-        return self.module_setting(
-            module_name,
-            MODULE_SETTING_PREFERRED_STATUSES,
-            value=value,
-            clear=clear,
-            default="",
-        )
+        return self._module_text(module_name, MODULE_SETTING_PREFERRED_STATUSES, value, clear)
 
     def module_preferred_types(self, module_name: str, value=_UNSET, *, clear: bool = False):
-        return self.module_setting(
-            module_name,
-            MODULE_SETTING_PREFERRED_TYPES,
-            value=value,
-            clear=clear,
-            default="",
-        )
+        return self._module_text(module_name, MODULE_SETTING_PREFERRED_TYPES, value, clear)
 
     def module_preferred_tags(self, module_name: str, value=_UNSET, *, clear: bool = False):
-        return self.module_setting(
-            module_name,
-            MODULE_SETTING_PREFERRED_TAGS,
-            value=value,
-            clear=clear,
-            default="",
-        )
+        return self._module_text(module_name, MODULE_SETTING_PREFERRED_TAGS, value, clear)
 
     def module_main_layer_name(self, module_name: str, value=_UNSET, *, clear: bool = False):
-        return self.module_setting(
-            module_name,
-            MODULE_SETTING_MAIN_LAYER,
-            value=value,
-            clear=clear,
-            default="",
-        )
+        return self._module_text(module_name, MODULE_SETTING_MAIN_LAYER, value, clear)
 
     def effective_main_layer_name(self, module_name: str) -> str:
         """The layer a module works on: in Geospatial mode the projects layer is found by its name, else the setting."""
@@ -176,13 +164,7 @@ class SettingsService:
         return self.module_main_layer_name(module_name) or ""
 
     def module_archive_layer_name(self, module_name: str, value=_UNSET, *, clear: bool = False):
-        return self.module_setting(
-            module_name,
-            MODULE_SETTING_ARCHIVE_LAYER,
-            value=value,
-            clear=clear,
-            default="",
-        )
+        return self._module_text(module_name, MODULE_SETTING_ARCHIVE_LAYER, value, clear)
 
     @staticmethod
     def _normalize_label_key(label_key: str) -> str:
@@ -190,49 +172,39 @@ class SettingsService:
         return "".join(ch if ch.isalnum() or ch in {"-", "_", "."} else "_" for ch in raw)
 
     def module_label_value(self, module_name: str, label_key: str, value=_UNSET, *, clear: bool = False, default: str = ""):
-        """Instance helper for module label storage (mirrors other module_* helpers)."""
+        """A module's label setting (folders, rules, mappings), stored under labels/<normalised key>."""
         if not label_key:
             return default
-        normalized_key = SettingsService._normalize_label_key(label_key)
-        suffix = f"{MODULE_SETTING_LABEL_PREFIX}/{normalized_key}"
-        return self.module_setting(
-            module_name,
-            suffix,
-            value=value,
-            clear=clear,
-            default=default,
-        )
+        suffix = f"{MODULE_SETTING_LABEL_PREFIX}/{SettingsService._normalize_label_key(label_key)}"
+        return self.module_setting(module_name, suffix, value=value, clear=clear, default=default)
 
+    # --- Preferred statuses / types / tags: one comma separated list per module and kind -------------
+    def _preferred_setting(self, support_key: str):
+        """The module_preferred_* helper of a kind (tags, statuses, types), or None for an unknown kind."""
+        return {
+            ModuleSupports.TAGS.value: self.module_preferred_tags,
+            ModuleSupports.STATUSES.value: self.module_preferred_statuses,
+            ModuleSupports.TYPES.value: self.module_preferred_types,
+        }.get(support_key)
 
+    def clear_preferred_ids(self, support_key: str, module_name: str) -> None:
+        writer = self._preferred_setting(support_key)
+        if writer is not None:
+            writer(module_name, clear=True)
 
     @staticmethod
-    def load_preferred_ids_by_key(key, module) -> None:
-        loaders = {
-            ModuleSupports.TAGS.value: SettingsService().module_preferred_tags,
-            ModuleSupports.STATUSES.value: SettingsService().module_preferred_statuses,
-            ModuleSupports.TYPES.value: SettingsService().module_preferred_types,
-        }
-        loader = loaders.get(key)
-        if not loader:
-            return
-
-        preferred_raw = loader(module) or ""
-        ids = [token.strip() for token in str(preferred_raw).split(",") if token.strip()]
-        return ids
+    def load_preferred_ids_by_key(key, module) -> Optional[list]:
+        loader = SettingsService()._preferred_setting(key)
+        if loader is None:
+            return None
+        return [token.strip() for token in str(loader(module) or "").split(",") if token.strip()]
 
     @staticmethod
     def save_preferred_ids_by_key(key, module, ids) -> bool:
         """Return False when the write failed, so the settings Confirm keeps the card pending."""
-        service = SettingsService()
-        writers = {
-            ModuleSupports.TAGS.value: service.module_preferred_tags,
-            ModuleSupports.STATUSES.value: service.module_preferred_statuses,
-            ModuleSupports.TYPES.value: service.module_preferred_types,
-        }
-        writer = writers.get(key)
-        if not writer:
+        writer = SettingsService()._preferred_setting(key)
+        if writer is None:
             return False
-
         try:
             cleaned = sorted({str(v).strip() for v in (ids or []) if str(v).strip()})
             if cleaned:
@@ -247,9 +219,3 @@ class SettingsService:
             )
             return False
         return True
-
-
-
-
-
-# Utility-specific settings ----------------------------------------------------

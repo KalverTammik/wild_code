@@ -33,7 +33,7 @@ class ModulesRegistry:
         from qgis.PyQt.QtWidgets import QDialog
 
         from ..languages.translation_keys import DialogLabels
-        from ..constants.setting_placeholders import SettingDialogPlaceholders
+        from ..constants.settings_keys import ModuleLabelKeys
         from ..constants.module_names import Module
         from .window_state.dialog_helpers import DialogHelpers
         from ..utils.Folders.foldersHelpers import FolderHelpers
@@ -164,19 +164,19 @@ class ModulesRegistry:
             supports_tags=True,
             module_labels=[
                 {
-                    "key": SettingDialogPlaceholders.PROJECTS_SOURCE_FOLDER,
+                    "key": ModuleLabelKeys.PROJECTS_SOURCE_FOLDER,
                     "title_value": dialog.lang_manager.translate(DialogLabels.PROJECTS_SOURCE_FOLDER),
                     "tool": "button",
                     "on_click": pick_folder,
                 },
                 {
-                    "key": SettingDialogPlaceholders.PROJECTS_TARGET_FOLDER,
+                    "key": ModuleLabelKeys.PROJECTS_TARGET_FOLDER,
                     "title_value": dialog.lang_manager.translate(DialogLabels.PROJECTS_TARGET_FOLDER),
                     "tool": "button",
                     "on_click": pick_folder,
                 },
                 {
-                    "key": SettingDialogPlaceholders.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE,
+                    "key": ModuleLabelKeys.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE,
                     "tool": "button",
                     "title_value": dialog.lang_manager.translate(
                         DialogLabels.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE
@@ -212,7 +212,7 @@ class ModulesRegistry:
             supports_tags=False,
             module_labels=[
                 {
-                    "key": SettingDialogPlaceholders.EASEMENT_LAYER_STATUS_MAPPING,
+                    "key": ModuleLabelKeys.EASEMENT_LAYER_STATUS_MAPPING,
                     "title_value": dialog.lang_manager.translate(DialogLabels.EASEMENT_LAYER_STATUS_MAPPING),
                     "tool": "button",
                     "on_click": open_easement_status_mapping,

@@ -4,7 +4,7 @@ import json
 from typing import Any
 
 from .settings_service import SettingsService
-from ..constants.setting_placeholders import SettingDialogPlaceholders
+from ..constants.settings_keys import ModuleLabelKeys
 
 
 class ProjectBoardStatusRules:
@@ -38,7 +38,7 @@ class ProjectBoardStatusRules:
     def load_not_started_status_ids(cls, module_key: str) -> set[str]:
         stored = SettingsService().module_label_value(
             module_key,
-            SettingDialogPlaceholders.PROJECT_BOARD_NOT_STARTED_STATUSES,
+            ModuleLabelKeys.PROJECT_BOARD_NOT_STARTED_STATUSES,
         ) or ""
         return {
             str(row.get("statusId") or "").strip()

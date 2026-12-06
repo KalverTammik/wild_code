@@ -13,7 +13,7 @@ from qgis.core import (
 from ...utils.settings_service import SettingsService
 from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
-from ...constants.setting_placeholders import SettingDialogPlaceholders
+from ...constants.settings_keys import ModuleLabelKeys
 from ...utils.layers.module_layer_service_base import AttachableLayerServiceBase, FieldValueProblem, LayerEditTexts
 from ...constants.module_names import Module
 from ...Logs.python_fail_logger import PythonFailLogger
@@ -201,7 +201,7 @@ class EasementLayerService(AttachableLayerServiceBase):
     def load_status_mapping_rows(cls) -> list[dict[str, str]]:
         stored = SettingsService().module_label_value(
             Module.EASEMENT.value,
-            SettingDialogPlaceholders.EASEMENT_LAYER_STATUS_MAPPING,
+            ModuleLabelKeys.EASEMENT_LAYER_STATUS_MAPPING,
         ) or ""
         return cls.parse_status_mapping_rows(stored)
 

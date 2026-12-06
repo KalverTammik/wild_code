@@ -21,7 +21,7 @@ from Kavitro_dev.utils import module_registry
 from Kavitro_dev.languages.language_manager import LanguageManager, set_current_language
 from Kavitro_dev.languages.translation_keys import ToolbarTranslationKeys, TranslationKeys
 from Kavitro_dev.module_manager import ModuleManager
-from Kavitro_dev.constants.setting_placeholders import SettingDialogPlaceholders
+from Kavitro_dev.constants.settings_keys import ModuleLabelKeys
 from Kavitro_dev.modules.asbuilt import asbuilt_card_actions
 from Kavitro_dev.modules.easements import easement_card_actions
 from Kavitro_dev.modules.projects import projects_card_actions
@@ -269,6 +269,20 @@ class ProjectFolderTest(CardCase):
         self.switch.switch_module.assert_called_once_with(Module.SETTINGS.name, focus_module="project")
         self.engine.generate_project_folder_from_template.assert_not_called()
 
+    def test_a_project_with_a_folder_on_disk_does_not_get_a_second_one(self) -> None:
+        import tempfile
+        self.guard.missing_project_folder_settings.return_value = []
+        with tempfile.TemporaryDirectory() as folder:
+            self.generate(item={**ITEM, "filesPath": folder})
+        self.messages.show_warning.assert_called_once()
+        self.assertIn(folder, self.messages.show_warning.call_args.args[1])
+        self.engine.generate_project_folder_from_template.assert_not_called()
+
+    def test_a_link_to_a_folder_that_is_gone_does_not_block(self) -> None:
+        self.guard.missing_project_folder_settings.return_value = []
+        self.generate(item={**ITEM, "filesPath": "C:/ei/ole/olemas/kaust"})
+        self.engine.generate_project_folder_from_template.assert_called_once()
+
     def test_folder_is_made_from_the_configured_folders(self) -> None:
         self.guard.missing_project_folder_settings.return_value = []
         self.generate()
@@ -277,8 +291,8 @@ class ProjectFolderTest(CardCase):
         self.assertEqual(create.call_args.args, (DataDisplayExtractors.extract_item_id(ITEM),
                                                  DataDisplayExtractors.extract_item_name(ITEM),
                                                  DataDisplayExtractors.extract_project_number(ITEM)))
-        self.assertEqual(create.call_args.kwargs["source_folder"], f"kaust:{SettingDialogPlaceholders.PROJECTS_SOURCE_FOLDER}")
-        self.assertEqual(create.call_args.kwargs["target_folder"], f"kaust:{SettingDialogPlaceholders.PROJECTS_TARGET_FOLDER}")
+        self.assertEqual(create.call_args.kwargs["source_folder"], f"kaust:{ModuleLabelKeys.PROJECTS_SOURCE_FOLDER}")
+        self.assertEqual(create.call_args.kwargs["target_folder"], f"kaust:{ModuleLabelKeys.PROJECTS_TARGET_FOLDER}")
         self.messages.show_warning.assert_not_called()
 
     def test_new_path_reaches_the_card_and_its_callback(self) -> None:

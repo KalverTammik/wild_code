@@ -5,7 +5,6 @@ from qgis.PyQt.QtCore import QT_VERSION, QObject, pyqtSignal
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QStyledItemDelegate
 from qgis.PyQt import sip
-from qgis.core import QgsSettings
 import os
 import re
 from qgis.PyQt.QtGui import QColor
@@ -13,8 +12,7 @@ from enum import Enum
 from ..constants.file_paths import StylePaths, QssPaths
 from ..constants.module_icons import IconNames
 from ..Logs.python_fail_logger import PythonFailLogger
-
-settings = QgsSettings()
+from ..utils.settings_service import SettingsService
 
 _QT_COMBO_DELEGATES = ("QComboBoxDelegate", "QComboMenuDelegate")
 # Qt6 draws a spin or date box 3 px taller than a line edit with the same padding; Qt5 draws them equal.
@@ -97,11 +95,11 @@ class ThemeManager(QObject):
 
     @staticmethod
     def save_theme_setting(theme_name: str):
-        settings.setValue("kavitro/theme", theme_name)
+        SettingsService().theme(theme_name)
 
     @staticmethod
     def load_theme_setting() -> str:
-        return settings.value("kavitro/theme", Theme.LIGHT)
+        return SettingsService().theme(default=Theme.LIGHT)
 
     @staticmethod
     def effective_theme() -> str:

@@ -26,7 +26,7 @@ from qgis.PyQt.QtWidgets import QFileDialog, QLabel, QPushButton, QWidget
 from Kavitro_dev.Logs.python_fail_logger import PythonFailLogger
 from Kavitro_dev.constants.button_props import ButtonVariant
 from Kavitro_dev.constants.module_names import ModuleSupports
-from Kavitro_dev.constants.setting_placeholders import SettingDialogPlaceholders
+from Kavitro_dev.constants.settings_keys import ModuleLabelKeys
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.modules.Settings.cards import SettingsModuleCard as card_module
 from Kavitro_dev.modules.Settings.cards.SettingsModuleCard import SettingsModuleCard
@@ -599,7 +599,7 @@ class PreferencesTest(_CardTest):
         self.logic.save_module_preference_ids.assert_called_once_with("works", support_key=ModuleSupports.TAGS.value, ids={"t", "u"})
         self.logic.save_module_label_value.assert_called_once_with(
             "works",
-            SettingDialogPlaceholders.PROJECT_BOARD_NOT_STARTED_STATUSES,
+            ModuleLabelKeys.PROJECT_BOARD_NOT_STARTED_STATUSES,
             ProjectBoardStatusRules.serialize_not_started_status_rows(["4"], ["Four"]),
         )
         self.assertEqual(self.card._preferences[TAGS].original, {"t", "u"})
@@ -611,7 +611,7 @@ class PreferencesTest(_CardTest):
         self.card._preferences[NOT_STARTED].pending = set()
         self.card.apply()
         self.logic.clear_module_label_value.assert_called_once_with(
-            "works", SettingDialogPlaceholders.PROJECT_BOARD_NOT_STARTED_STATUSES
+            "works", ModuleLabelKeys.PROJECT_BOARD_NOT_STARTED_STATUSES
         )
         self.logic.save_module_label_value.assert_not_called()
 
@@ -658,7 +658,7 @@ class PreferencesTest(_CardTest):
                  for call in self.logic.save_module_preference_ids.call_args_list}
         self.assertEqual(saved, {ModuleSupports.STATUSES.value: set(), ModuleSupports.TAGS.value: set(),
                                  ModuleSupports.TYPES.value: set()})
-        self.logic.clear_module_label_value.assert_any_call("works", SettingDialogPlaceholders.PROJECT_BOARD_NOT_STARTED_STATUSES)
+        self.logic.clear_module_label_value.assert_any_call("works", ModuleLabelKeys.PROJECT_BOARD_NOT_STARTED_STATUSES)
         self.logic.clear_module_label_value.assert_any_call("works", "a")
         self.logic.set_module_layer_id.assert_called_once_with("works", kind="element", layer_name="")
         self.assertFalse(self.card.has_pending_changes())

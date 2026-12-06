@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Iterable
 
 from ....constants.module_names import ModuleSupports
-from ....constants.setting_placeholders import SettingDialogPlaceholders
+from ....constants.settings_keys import ModuleLabelKeys
 from ....utils.FilterHelpers.FilterHelper import FilterHelper
 from ....utils.project_board_status_rules import ProjectBoardStatusRules
 from .pending_value import PendingValue
@@ -117,13 +117,13 @@ class SettingsModulePreferencesMixin:
         if serialized:
             result = self.logic.save_module_label_value(
                 self.module_key,
-                SettingDialogPlaceholders.PROJECT_BOARD_NOT_STARTED_STATUSES,
+                ModuleLabelKeys.PROJECT_BOARD_NOT_STARTED_STATUSES,
                 serialized,
             )
         else:
             result = self.logic.clear_module_label_value(
                 self.module_key,
-                SettingDialogPlaceholders.PROJECT_BOARD_NOT_STARTED_STATUSES,
+                ModuleLabelKeys.PROJECT_BOARD_NOT_STARTED_STATUSES,
             )
         return result is not False
 

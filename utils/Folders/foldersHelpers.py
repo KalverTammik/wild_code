@@ -11,7 +11,7 @@ from ...languages.translation_keys import TranslationKeys
 from ...utils.api_error_handling import user_message
 
 from ...constants.module_names import Module
-from ...constants.setting_placeholders import SettingDialogPlaceholders
+from ...constants.settings_keys import ModuleLabelKeys
 from ..settings_service import SettingsService
 from ..user_dialogs import UserDialogs
 from ..security_boundaries import (
@@ -225,7 +225,7 @@ class FolderNameGenerator:
 
         rule_raw = service.module_label_value(
             Module.PROJECT.value,
-            SettingDialogPlaceholders.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE,
+            ModuleLabelKeys.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE,
         ) or ""
 
         rule = str(rule_raw).strip()

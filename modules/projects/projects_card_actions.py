@@ -1,6 +1,7 @@
 """What a project card's menu offers."""
 from __future__ import annotations
 
+import os
 from typing import Optional
 
 from qgis.PyQt.QtCore import Qt
@@ -12,7 +13,7 @@ from ...utils.Folders.foldersHelpers import FolderEngines
 from ...ui.messages_helper import ModernMessageDialog
 from ...ui.module_switch_helper import ModuleSwitchHelper
 from ...constants.module_names import Module
-from ...constants.setting_placeholders import SettingDialogPlaceholders
+from ...constants.settings_keys import ModuleLabelKeys
 from ...utils.layers.geometry_edit_session import edits_through_kavitro
 from ...utils.settings_setup_guard import SettingsSetupGuard
 from .project_preview_dialog import ProjectPreviewDialog
@@ -40,6 +41,14 @@ class ProjectCardActions:
     def generate_folder(self) -> None:
         host = self._host
         module = Module.PROJECT.value
+        linked_folder = DataDisplayExtractors.extract_files_path(host.item_data).strip()
+        if linked_folder and os.path.isdir(linked_folder):  # a stale link to a folder that is gone does not block
+            ModernMessageDialog.show_warning(
+                host.lang_manager.translate(TranslationKeys.WARNING),
+                host.lang_manager.translate(TranslationKeys.PROJECT_FOLDER_ALREADY_LINKED).format(path=linked_folder),
+                parent=host.safe_parent_window(),
+            )
+            return
         if SettingsSetupGuard.missing_project_folder_settings(module):
             title, message = SettingsSetupGuard.redirect_warning_text(host.lang_manager, module)
             ModernMessageDialog.show_warning(title, message, parent=host.safe_parent_window())
@@ -52,8 +61,8 @@ class ProjectCardActions:
             DataDisplayExtractors.extract_item_id(item),
             DataDisplayExtractors.extract_item_name(item),
             DataDisplayExtractors.extract_project_number(item),
-            source_folder=settings.module_label_value(module, SettingDialogPlaceholders.PROJECTS_SOURCE_FOLDER),
-            target_folder=settings.module_label_value(module, SettingDialogPlaceholders.PROJECTS_TARGET_FOLDER),
+            source_folder=settings.module_label_value(module, ModuleLabelKeys.PROJECTS_SOURCE_FOLDER),
+            target_folder=settings.module_label_value(module, ModuleLabelKeys.PROJECTS_TARGET_FOLDER),
             on_files_path_updated=host.update_files_path,
             dialogs=ModernMessageDialog,
         )

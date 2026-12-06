@@ -18,7 +18,7 @@ from qgis.PyQt.QtWidgets import QApplication, QWidget
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import ToolbarTranslationKeys, TranslationKeys
 from Kavitro_dev.utils.settings_logic import SettingsLogic
-from Kavitro_dev.constants.setting_placeholders import SettingDialogPlaceholders
+from Kavitro_dev.constants.settings_keys import ModuleLabelKeys
 from Kavitro_dev.utils.settings_setup_guard import SettingsSetupGuard
 from Kavitro_dev.utils import SessionManager as session_module
 from Kavitro_dev.ui.session_ui_controller import SessionUIController
@@ -73,7 +73,7 @@ class ModuleLabelKeyTest(unittest.TestCase):
     def setUp(self) -> None:
         self.logic = SettingsLogic()
         self.logic._service = Mock()
-        self.key = SettingDialogPlaceholders.PROJECTS_SOURCE_FOLDER
+        self.key = ModuleLabelKeys.PROJECTS_SOURCE_FOLDER
 
     def test_label_keys_are_plain_strings(self) -> None:
         self.assertIsInstance(self.key, str)

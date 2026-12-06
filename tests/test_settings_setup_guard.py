@@ -17,15 +17,15 @@ if os.environ.get("QGIS_PREFIX_PATH"):
     sys.path.append(str(Path(os.environ["QGIS_PREFIX_PATH"]) / "python" / "plugins"))
 
 from Kavitro_dev.constants.module_names import ModuleSupports
-from Kavitro_dev.constants.setting_placeholders import SettingDialogPlaceholders
+from Kavitro_dev.constants.settings_keys import ModuleLabelKeys
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import TranslationKeys
 from Kavitro_dev.utils import settings_setup_guard as guard_module
 from Kavitro_dev.utils.settings_setup_guard import SettingsSetupGuard
 
-SOURCE = SettingDialogPlaceholders.PROJECTS_SOURCE_FOLDER
-TARGET = SettingDialogPlaceholders.PROJECTS_TARGET_FOLDER
-RULE = SettingDialogPlaceholders.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE
+SOURCE = ModuleLabelKeys.PROJECTS_SOURCE_FOLDER
+TARGET = ModuleLabelKeys.PROJECTS_TARGET_FOLDER
+RULE = ModuleLabelKeys.PROJECTS_PREFERED_FOLDER_NAME_STRUCTURE_RULE
 
 
 def _registration(**flags) -> dict:
