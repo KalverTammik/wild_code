@@ -14,7 +14,6 @@ from .settings_apply import SettingsApplyFlow
 from .settings_card_build_service import SettingsCardBuildService
 from .cards.SettingsUserCard import UserSettingsCard
 from .cards.SettingsProjectBaseLayersCard import SettingsProjectBaseLayersCard
-from .cards.SettingsBaseCard import SettingsBaseCard
 from .cards.SettingsPropertyManagement import PropertyManagementUI
 from ...constants.module_names import Module
 from ...languages.translation_keys import TranslationKeys

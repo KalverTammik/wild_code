@@ -199,8 +199,8 @@ class EasementPdfService:
             if not isinstance(item, QgsLayoutItemLegend):
                 continue
             for step, call in (
-                ("legend_map", lambda: item.setLinkedMap(map_item)),
-                ("legend_auto_update", lambda: item.setAutoUpdateModel(True)),
+                ("legend_map", lambda legend=item: legend.setLinkedMap(map_item)),
+                ("legend_auto_update", lambda legend=item: legend.setAutoUpdateModel(True)),
                 ("legend_update", item.updateLegend),
                 ("legend_refresh", item.refresh),
             ):
