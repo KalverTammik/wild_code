@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import Optional
 
-import processing
 from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsMapLayer,
@@ -101,6 +100,7 @@ class LayerProcessingService:
         register_result: bool = True,
     ) -> Optional[QgsVectorLayer]:
         try:
+            import processing  # imported here: loading it at start cost about 2 s of opening the plugin
             processing_params = dict(parameters or {})
             processing_params["OUTPUT"] = "memory:"
             output = processing.run(algorithm_id, processing_params).get("OUTPUT")
@@ -304,6 +304,7 @@ class LayerProcessingService:
             return 0
 
         try:
+            import processing  # see run_processing_to_memory
             processing.run(
                 "native:selectbylocation",
                 {

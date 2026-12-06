@@ -26,40 +26,52 @@ class ModulesRegistry:
     @staticmethod
     def register_all(module_manager: "ModuleManager", dialog: "DialogProtocol") -> None:
         """Wire module registrations onto the provided ModuleManager instance."""
+        import time
+        from ..Logs.switch_logger import SwitchLogger
+        imports_started = time.monotonic()
         from functools import partial
         from qgis.PyQt.QtWidgets import QDialog
 
         from ..languages.translation_keys import DialogLabels
         from ..constants.setting_placeholders import SettingDialogPlaceholders
-        from ..modules.Settings.SettingsUI import SettingsModule
-        from ..modules.easements.easement_status_mapping_dialog import EasementStatusMappingDialog
-        from ..modules.Property.widgets.property_ui import PropertyModule
-        from ..modules.projects.ProjectsUi import ProjectsModule
-        from ..modules.projects.projects_card_actions import ProjectCardActions
-        from ..modules.projects.FolderNamingRuleDialog import FolderNamingRuleDialog
-        from ..modules.contract.ContractUi import ContractsModule
-        from ..modules.coordination.CoordinationModule import CoordinationModule
-        from ..modules.easements.EasementsUi import EasementsModule
-        from ..modules.easements.easement_card_actions import EasementCardActions
-        from ..modules.easements.easement_layer_service import EasementLayerService
-        from ..modules.works.WorksUi import WorksModule
-        from ..modules.works.works_card_actions import WorksCardActions
-        from ..modules.asbuilt.AsBuiltUi import AsBuiltModule
-        from ..modules.asbuilt.asbuilt_card_actions import AsBuiltCardActions
         from ..constants.module_names import Module
         from .window_state.dialog_helpers import DialogHelpers
         from ..utils.Folders.foldersHelpers import FolderHelpers
         from ..widgets.WelcomePage import WelcomePage
         from .theme_manager import ThemeManager
+        from ..module_manager import LazyClass
+
+        # Imported when first used, so opening the plugin does not load every module's code.
+        def lazy(module_path: str, class_name: str) -> LazyClass:
+            return LazyClass(module_path, class_name, __package__)
+
+        SettingsModule = lazy("..modules.Settings.SettingsUI", "SettingsModule")
+        PropertyModule = lazy("..modules.Property.widgets.property_ui", "PropertyModule")
+        ProjectsModule = lazy("..modules.projects.ProjectsUi", "ProjectsModule")
+        ProjectCardActions = lazy("..modules.projects.projects_card_actions", "ProjectCardActions")
+        ContractsModule = lazy("..modules.contract.ContractUi", "ContractsModule")
+        CoordinationModule = lazy("..modules.coordination.CoordinationModule", "CoordinationModule")
+        EasementsModule = lazy("..modules.easements.EasementsUi", "EasementsModule")
+        EasementCardActions = lazy("..modules.easements.easement_card_actions", "EasementCardActions")
+        EasementLayerService = lazy("..modules.easements.easement_layer_service", "EasementLayerService")
+        EasementStatusMappingDialog = lazy("..modules.easements.easement_status_mapping_dialog", "EasementStatusMappingDialog")
+        FolderNamingRuleDialog = lazy("..modules.projects.FolderNamingRuleDialog", "FolderNamingRuleDialog")
+        WorksModule = lazy("..modules.works.WorksUi", "WorksModule")
+        WorksCardActions = lazy("..modules.works.works_card_actions", "WorksCardActions")
+        AsBuiltModule = lazy("..modules.asbuilt.AsBuiltUi", "AsBuiltModule")
+        AsBuiltCardActions = lazy("..modules.asbuilt.asbuilt_card_actions", "AsBuiltCardActions")
+        WorksSyncService = lazy("..modules.works.works_sync_service", "WorksSyncService")
+        ProjectsLayerService = lazy("..modules.projects.projects_layer_service", "ProjectsLayerService")
 
         qss_modular = list(ThemeManager.module_bundle())
+        SwitchLogger.log(
+            "plugin_run_step", extra={"step": "registry_imports", "ms": round((time.monotonic() - imports_started) * 1000)})
+        registering_started = time.monotonic()
 
         # Module pieces that shared widgets show; the widgets never import modules/ themselves.
         from ..widgets.DataDisplayWidgets.ModuleConfig import ModuleConfigFactory
         from ..widgets.DataDisplayWidgets.status_change_controller import StatusChangeController
         from ..modules.projects.project_detail_config import create_project_config
-        from ..modules.works.works_sync_service import WorksSyncService
-        from ..modules.projects.projects_layer_service import ProjectsLayerService
 
         ModuleConfigFactory.register(Module.PROJECT.value, create_project_config)
 
@@ -204,7 +216,7 @@ class ModulesRegistry:
                     "title_value": dialog.lang_manager.translate(DialogLabels.EASEMENT_LAYER_STATUS_MAPPING),
                     "tool": "button",
                     "on_click": open_easement_status_mapping,
-                    "display_formatter": EasementLayerService.format_status_mapping_summary,
+                    "display_formatter": lambda value: EasementLayerService.format_status_mapping_summary(value),
                 },
             ],
         )
@@ -228,3 +240,5 @@ class ModulesRegistry:
         )
 
         dialog.sidebar.populate_from_modules(module_manager)
+        SwitchLogger.log(
+            "plugin_run_step", extra={"step": "registry_register", "ms": round((time.monotonic() - registering_started) * 1000)})

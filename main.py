@@ -1,6 +1,4 @@
 import gc
-import time
-from contextlib import contextmanager
 from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtWidgets import QAction
 from qgis.core import QgsProject
@@ -14,7 +12,7 @@ from .languages.language_preference import restore_saved_language
 from .languages.translation_keys import TranslationKeys
 from .ui.theme_manager import ThemeManager
 from .ui.messages_helper import ModernMessageDialog
-from .Logs.switch_logger import SwitchLogger
+from .Logs.switch_logger import SwitchLogger, timed_step
 from .Logs.python_fail_logger import PythonFailLogger
 from .Logs.crash_logger import CrashLogger
 from .utils.MapTools.MapHelpers import MapHelpers
@@ -30,15 +28,6 @@ from .ui.session_storage_warning import show_pending_storage_warning
 from .ui.session_ui_controller import SessionUIController
 from .ui.mfa_setup_notice import show_mfa_setup_notice
 from .utils.api_error_handling import MfaSetupNotifier
-
-@contextmanager
-def _timed_step(step: str):
-    """Logs how long one step of opening the plugin took (opening took 2.6 s before the window existed)."""
-    started = time.monotonic()
-    try:
-        yield
-    finally:
-        SwitchLogger.log("plugin_run_step", extra={"step": step, "ms": round((time.monotonic() - started) * 1000)})
 
 class WildCodePlugin:
     def __init__(self, iface):
@@ -122,12 +111,12 @@ class WildCodePlugin:
         SwitchLogger.start_session()
         PythonFailLogger.start_session()
         SwitchLogger.log("plugin_run")
-        with _timed_step("cleanup_import_layers"):
+        with timed_step("cleanup_import_layers"):
             MapHelpers.cleanup_empty_import_layers(IMPORT_PROPERTY_TAG)
-        with _timed_step("session_load"):
+        with timed_step("session_load"):
             session = SessionManager()
             session.load()
-        with _timed_step("storage_warning"):
+        with timed_step("storage_warning"):
             show_pending_storage_warning(parent=self.iface.mainWindow())
         if not SessionManager.is_session_valid():
             self.pluginDialog = None
@@ -237,7 +226,7 @@ class WildCodePlugin:
                 self.pluginDialog = None
 
         if dlg is None:
-            with _timed_step("dialog_create"):
+            with timed_step("dialog_create"):
                 dlg = PluginDialog()
             self.pluginDialog = dlg
             dlg.finished.connect(self.reset_plugin_dialog)

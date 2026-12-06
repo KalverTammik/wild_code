@@ -1,6 +1,8 @@
 import os
 import shutil
 import sys
+import time
+from contextlib import contextmanager
 from datetime import datetime
 
 from .secure_log_io import (
@@ -151,3 +153,13 @@ class SwitchLogger:
                 handle.close()
             except OSError:
                 print("[SwitchLogger] close failed", file=sys.stderr)
+
+
+@contextmanager
+def timed_step(step: str):
+    """Logs how long one step took as plugin_run_step (finds slow spots in opening the plugin)."""
+    started = time.monotonic()
+    try:
+        yield
+    finally:
+        SwitchLogger.log("plugin_run_step", extra={"step": step, "ms": round((time.monotonic() - started) * 1000)})

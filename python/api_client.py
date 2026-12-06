@@ -49,7 +49,9 @@ def plugin_callers(limit: int = 3) -> str:
     frames = []
     for frame in reversed(traceback.extract_stack()[:-1]):
         path = os.path.abspath(frame.filename)
-        if not path.startswith(_PLUGIN_ROOT + os.sep) or path.startswith(_TRANSPORT_DIRS):
+        # Windows paths differ in the drive letter's case between launchers; compare without case.
+        folded = os.path.normcase(path)
+        if not folded.startswith(os.path.normcase(_PLUGIN_ROOT) + os.sep)                 or folded.startswith(tuple(os.path.normcase(d) for d in _TRANSPORT_DIRS)):
             continue
         relative = os.path.relpath(path, _PLUGIN_ROOT).replace(os.sep, "/")
         frames.append(f"{relative}:{frame.name}")

@@ -200,7 +200,7 @@ class LayerProcessingLoggingTest(unittest.TestCase):
     def test_failing_visibility_step_is_logged_and_the_selection_count_still_returned(self) -> None:
         source = Mock(selectedFeatureCount=Mock(return_value=3))
         overlay = Mock()
-        with patch.object(lps_module.processing, "run"), \
+        with patch("processing.run"), \
                 patch.object(lps_module.MapHelpers, "ensure_layer_visible", side_effect=RuntimeError("no canvas")), \
                 patch.object(PythonFailLogger, "log") as log:
             count = LayerProcessingService.select_features_intersecting_layer(source, overlay)

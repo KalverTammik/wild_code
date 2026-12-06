@@ -1,6 +1,6 @@
 import gc
 from functools import partial
-from .Logs.switch_logger import SwitchLogger
+from .Logs.switch_logger import SwitchLogger, timed_step
 from .Logs.python_fail_logger import PythonFailLogger
 from typing import TYPE_CHECKING
 
@@ -98,11 +98,12 @@ class PluginDialog(QDialog):
         dialog_layout.setContentsMargins(0, 0, 0, 0)
         dialog_layout.setSpacing(0)
 
-        self.header_widget = HeaderWidget(
-            title=plugin_title,
-            switch_callback=self.apply_theme_toggle,
-            logout_callback=self.logout
-        )
+        with timed_step("dialog_header"):
+            self.header_widget = HeaderWidget(
+                title=plugin_title,
+                switch_callback=self.apply_theme_toggle,
+                logout_callback=self.logout
+            )
         self.header_widget.helpRequested.connect(
             lambda: ShowHelp.show_help_for_module(self.moduleManager.getActiveModuleName())
         )
@@ -114,14 +115,16 @@ class PluginDialog(QDialog):
         content_layout = QHBoxLayout()
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(0)
-        self.sidebar = Sidebar()
+        with timed_step("dialog_sidebar"):
+            self.sidebar = Sidebar()
         content_layout.addWidget(self.sidebar)
 
         center_layout = QVBoxLayout()
         center_layout.setContentsMargins(0, 0, 0, 0)
         center_layout.setSpacing(0)
         center_layout.addWidget(self.moduleStack)
-        self.footer_widget = FooterWidget(show_left=True, show_right=True)
+        with timed_step("dialog_footer"):
+            self.footer_widget = FooterWidget(show_left=True, show_right=True)
         center_layout.addWidget(self.footer_widget)
 
         content_widget = QWidget()
@@ -133,12 +136,13 @@ class PluginDialog(QDialog):
         self.setLayout(dialog_layout)
 
         # Initial theme, then modules, then retheme dynamic
-        self.current_theme = ThemeManager.set_initial_theme(
-            self,
-            self.header_widget.switchButton,
-            self.header_widget.logoutButton,
-            qss_files=None  # use centralized app bundle
-        )
+        with timed_step("dialog_initial_theme"):
+            self.current_theme = ThemeManager.set_initial_theme(
+                self,
+                self.header_widget.switchButton,
+                self.header_widget.logoutButton,
+                qss_files=None  # use centralized app bundle
+            )
 
         # Register shell widgets for centralized retheming
         self.retheme_engine.register(self, qss_files=ThemeManager.app_bundle())
@@ -146,7 +150,8 @@ class PluginDialog(QDialog):
         self.retheme_engine.register(self.sidebar, qss_files=ThemeManager.module_bundle())
         self.retheme_engine.register(self.footer_widget, qss_files=ThemeManager.app_bundle())
 
-        self.loadModules()
+        with timed_step("dialog_load_modules"):
+            self.loadModules()
         self.sidebar.itemClicked.connect(self._on_sidebar_item_clicked)
         ModuleSwitchHelper.set_dialog_resolver(PluginDialog.get_instance)
         ModuleSwitchHelper.set_settings_confirm_handler(DialogHelpers.confirm_settings_navigation)

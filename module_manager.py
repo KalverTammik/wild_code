@@ -1,4 +1,6 @@
 
+import importlib
+
 from qgis.PyQt.QtWidgets import QWidget
 
 from .constants.module_names import Module
@@ -9,6 +11,33 @@ from .ui.theme_manager import ThemeManager
 from .Logs.switch_logger import SwitchLogger
 from .Logs.python_fail_logger import PythonFailLogger
 from .utils.module_registry import MODULES_LIST_BY_NAME
+
+
+class LazyClass:
+    """A class that is imported when first used: opening the plugin must not import every module's code."""
+
+    def __init__(self, module_path: str, class_name: str, package: str):
+        self._module_path = module_path
+        self._class_name = class_name
+        self._package = package
+        self._resolved = None
+
+    def resolve(self):
+        if self._resolved is None:
+            module = importlib.import_module(self._module_path, package=self._package)
+            self._resolved = getattr(module, self._class_name)
+        return self._resolved
+
+    def __call__(self, *args, **kwargs):
+        return self.resolve()(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self.resolve(), name)
+
+
+def resolve_class(value):
+    return value.resolve() if isinstance(value, LazyClass) else value
+
 
 class ModuleManager:
     _instance = None
@@ -88,7 +117,7 @@ class ModuleManager:
 
         # Lazily instantiate the target module (only once)
         if target_instance is None:
-            cls = module_data["module_class"]
+            cls = resolve_class(module_data["module_class"])
             params = module_data["init_params"]
             SwitchLogger.log("module_init_start", module=key)
             target_instance = cls(**params)
@@ -183,7 +212,7 @@ class ModuleManager:
         module_data = self.modules.get(moduleName.lower())
         if not module_data:
             return None
-        return module_data.get("card_actions")
+        return resolve_class(module_data.get("card_actions"))
 
     @staticmethod
     def _get_widget_safe(instance):
