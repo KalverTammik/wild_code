@@ -9,6 +9,8 @@ from ...constants.module_icons import IconNames
 from ...constants.button_props import ButtonVariant
 from .settings_user_fetch_service import SettingsUserFetchService
 from .settings_card_factory import SettingsCardFactory
+from .settings_user_access import user_access
+from .settings_apply import SettingsApplyFlow
 from .settings_card_build_service import SettingsCardBuildService
 from .cards.SettingsUserCard import UserSettingsCard
 from .cards.SettingsProjectBaseLayersCard import SettingsProjectBaseLayersCard
@@ -250,29 +252,11 @@ class SettingsModule(TokenMixin, QWidget):
 
         self._update_user_header(user_data)
 
-        abilities = UserUtils.parse_abilities(user_data.get("abilities", []))
-
-        _, can_create_property = UserUtils.has_property_rights(user_data)
-        self._can_create_property = bool(can_create_property)
-
-        subjects = UserUtils.abilities_to_subjects(abilities)
-
-        access_map = self.logic.get_module_access_from_abilities(subjects)
-
-        # Ensure task-backed frontend modules always have settings cards when registered.
-        forced_setting_modules = [
-            Module.WORKS.value.capitalize(),
-            Module.ASBUILT.value.capitalize(),
-        ]
-        module_manager = ModuleManager()
-        for module_name in forced_setting_modules:
-            if module_name.lower() in module_manager.modules:
-                access_map[module_name] = True
-
-        self._user_card.build_and_set_access_controls(access_map)
-
-        self.update_permissions = self.logic.get_module_update_permissions(subjects)
-        allowed_modules = [name for name, allowed in access_map.items() if allowed]
+        access = user_access(self.logic, user_data, ModuleManager().modules)
+        self._can_create_property = access.can_create_property
+        self._user_card.build_and_set_access_controls(access.access_map)
+        self.update_permissions = access.update_permissions
+        allowed_modules = access.allowed_modules
         self._allowed_modules = list(allowed_modules)
 
         self._ensure_original_settings_loaded()
@@ -331,18 +315,7 @@ class SettingsModule(TokenMixin, QWidget):
 
     def _ensure_module_cards(self, *, allowed_modules):
         allowed = [name for name in (allowed_modules or []) if name]
-        target = set(allowed)
-
-        # Remove disallowed cards
-        for name, card in list(self._module_cards.items()):
-            if name not in target:
-                SettingsCardBuildService.dispose_card(
-                    card=card,
-                    cards_layout=self.cards_layout,
-                    on_pending_changed=self._update_dirty_state,
-                    log_error=self._log_settings_exception,
-                )
-                del self._module_cards[name]
+        self._remove_disallowed_cards(set(allowed))
 
         created_cards = SettingsCardBuildService.build_missing_cards(
             allowed_modules=allowed,
@@ -358,6 +331,34 @@ class SettingsModule(TokenMixin, QWidget):
             ),
             log_error=self._log_settings_exception,
         )
+        self._refresh_existing_cards(allowed, created_cards)
+
+        # Rebuild cards list: user card first, then project card, then current module cards
+        self._cards = [self._user_card]
+        if self._project_base_layers_card is not None:
+            self._cards.append(self._project_base_layers_card)
+        self._cards.extend(self._module_cards.values())
+
+        if self._project_base_layers_card is not None:
+            self._on_geospatial_mode_changed(self._project_base_layers_card.is_geospatial_mode_pending())
+        self._sync_property_management_card()
+        # Activation may keep or reload card state and _on_user_payload_ready just cleared the footer:
+        # recompute it from the cards now instead of waiting for their deferred pendingChanged.
+        self._update_dirty_state()
+
+    def _remove_disallowed_cards(self, allowed: set) -> None:
+        for name, card in list(self._module_cards.items()):
+            if name not in allowed:
+                SettingsCardBuildService.dispose_card(
+                    card=card,
+                    cards_layout=self.cards_layout,
+                    on_pending_changed=self._update_dirty_state,
+                    log_error=self._log_settings_exception,
+                )
+                del self._module_cards[name]
+
+    def _refresh_existing_cards(self, allowed: list, created_cards) -> None:
+        """Activate the allowed cards that were already there (the new ones activated themselves)."""
         created_card_ids = {id(card) for card in (created_cards or [])}
         existing_allowed_cards = [
             self._module_cards[name]
@@ -374,19 +375,6 @@ class SettingsModule(TokenMixin, QWidget):
             ),
             log_error=self._log_settings_exception,
         )
-
-        # Rebuild cards list: user card first, then project card, then current module cards
-        self._cards = [self._user_card]
-        if self._project_base_layers_card is not None:
-            self._cards.append(self._project_base_layers_card)
-        self._cards.extend(self._module_cards.values())
-
-        if self._project_base_layers_card is not None:
-            self._on_geospatial_mode_changed(self._project_base_layers_card.is_geospatial_mode_pending())
-        self._sync_property_management_card()
-        # Activation may keep or reload card state and _on_user_payload_ready just cleared the footer:
-        # recompute it from the cards now instead of waiting for their deferred pendingChanged.
-        self._update_dirty_state()
 
     def _clear_user_worker_refs(self):
         self._user_fetch_thread = None
@@ -464,73 +452,8 @@ class SettingsModule(TokenMixin, QWidget):
 
     # --- Handling unsaved changes ---
     def apply_pending_changes(self) -> bool:
-        """Save every card and the user settings; True when all of them were saved.
-
-        Each card saves on its own. A card whose save fails stays pending (its saved
-        values are not replaced), the others become clean, and one warning names the
-        failed cards. Also the Confirm button slot: nothing may escape from here.
-        """
-        failed: list[str] = []
-        try:
-            cards = []
-            if self._project_base_layers_card is not None:
-                cards.append(self._project_base_layers_card)
-            cards.extend(self._module_cards.values())
-            for card in cards:
-                if not self._apply_card(card):
-                    failed.append(self._card_label(card))
-            if not self._apply_user_settings():
-                failed.append(self._card_label(self._user_card))
-            self._sync_map_overlay_after_apply()
-        except Exception as exc:  # Confirm button slot: nothing may escape
-            self._log_settings_exception(exc, "settings_apply_failed")
-            failed.append(self.lang_manager.translate(TranslationKeys.SETTINGS_BASE_CARD_TEXT))
-
-        self._update_dirty_state()
-        if failed:
-            self._show_apply_failed(failed)
-            return False
-        return True
-
-    def _apply_card(self, card) -> bool:
-        try:
-            return card.apply() is not False
-        except Exception as exc:  # card save boundary (settings/project writes): one card must not stop the others
-            PythonFailLogger.log_exception(
-                exc,
-                module=Module.SETTINGS.value,
-                event="settings_card_apply_failed",
-                extra={"card": type(card).__name__},
-            )
-            return False
-
-    def _apply_user_settings(self) -> bool:
-        try:
-            return self.logic.apply_pending_changes() is not False
-        except Exception as exc:  # settings write boundary: the storage errors are not known in advance
-            self._log_settings_exception(exc, "settings_user_apply_failed")
-            return False
-
-    def _sync_map_overlay_after_apply(self) -> None:
-        try:
-            self._sync_map_overlay_from_settings()
-        except Exception as exc:  # QGIS map canvas panel: its errors are not known in advance
-            self._log_settings_exception(exc, "settings_map_overlay_sync_failed")
-
-    @staticmethod
-    def _card_label(card: SettingsBaseCard) -> str:
-        return str(card.card_title() or type(card).__name__)
-
-    def _show_apply_failed(self, failed: list[str]) -> None:
-        try:
-            cards_text = "\n".join(f"• {name}" for name in dict.fromkeys(failed))
-            ModernMessageDialog.show_warning(
-                self.lang_manager.translate(TranslationKeys.SETTINGS_APPLY_FAILED_TITLE),
-                self.lang_manager.translate(TranslationKeys.SETTINGS_APPLY_FAILED_BODY).format(cards=cards_text),
-                parent=self,
-            )
-        except Exception as exc:  # runs inside the Confirm slot: a failed warning must not abort QGIS
-            self._log_settings_exception(exc, "settings_apply_failed_warning_failed")
+        """Save every card and the user settings; True when all were saved (see SettingsApplyFlow)."""
+        return SettingsApplyFlow(self).apply()
 
     def revert_pending_changes(self):
         self.logic.revert_pending_changes()

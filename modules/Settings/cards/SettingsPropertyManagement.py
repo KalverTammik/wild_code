@@ -60,79 +60,44 @@ class PropertyManagementUI(SettingsBaseCard):
         self._has_shown_once = False
         self._geospatial_mode_active = SettingsService().geospatial_setup_mode() == SETUP_MODE_GEOSPATIAL
 
-        cw = self.content_widget()
-        main_layout = QVBoxLayout(cw)
+        self._build_buttons()
+        # Initial state deferred until widget is shown
+        self._apply_geospatial_mode()
+
+    # attribute, text key, handler method, colour: the card's buttons in the order they appear
+    _BUTTONS = (
+        ("btn_open_maa_amet", TranslationKeys.OPEN_MAA_AMET_PAGE, "_handle_maa_amet_page", ButtonVariant.WARNING),
+        ("btn_add_shp", TranslationKeys.ADD_SHP_FILE, "_handle_file_import", ButtonVariant.PRIMARY),
+        # Trial of the off-thread Shapefile copy, beside the usual button so the two can be compared.
+        ("btn_add_shp_off_thread", TranslationKeys.ADD_SHP_FILE_OFF_THREAD, "_handle_file_import_off_thread",
+         ButtonVariant.PRIMARY),
+        ("btn_add_property", TranslationKeys.ADD_PROPERTY, "_on_add_property_clicked", ButtonVariant.SUCCESS),
+        ("btn_remove_property", TranslationKeys.REMOVE_PROPERTY, "_on_remove_property_clicked", ButtonVariant.DANGER),
+        ("btn_generate_search_field", TranslationKeys.PROPERTY_GENERATE_SEARCH_FIELD,
+         "_on_generate_search_field_clicked", ButtonVariant.WARNING),
+    )
+
+    def _build_buttons(self) -> None:
+        content = self.content_widget()
+        main_layout = QVBoxLayout(content)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(6)
 
-        # --- buttons row ---
-        btn_row = QHBoxLayout()
-        btn_row.setContentsMargins(0, 0, 0, 0)
-        btn_row.setSpacing(6)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        for attribute, text_key, handler_name, variant in self._BUTTONS:
+            button = QPushButton(self.lang_manager.translate(text_key), content)
+            button.setObjectName("ConfirmButton")
+            button.setProperty("variant", variant)
+            button.clicked.connect(getattr(self, handler_name))
+            setattr(self, attribute, button)
+            row.addWidget(button)
+        row.addStretch(1)
+        main_layout.addLayout(row)
 
-        self.btn_open_maa_amet = QPushButton(
-            self.lang_manager.translate(TranslationKeys.OPEN_MAA_AMET_PAGE),
-            cw,
-        )
-
-        self.btn_add_shp = QPushButton(
-            self.lang_manager.translate(TranslationKeys.ADD_SHP_FILE),
-            cw,
-        )
-        # Trial of the off-thread Shapefile copy, beside the usual button so the two can be compared.
-        self.btn_add_shp_off_thread = QPushButton(
-            self.lang_manager.translate(TranslationKeys.ADD_SHP_FILE_OFF_THREAD),
-            cw,
-        )
-        self.btn_add_property = QPushButton(
-            self.lang_manager.translate(TranslationKeys.ADD_PROPERTY),
-            cw,
-        )
-        # Primary delete UX: SignalTest-style dialog.
-        self.btn_remove_property = QPushButton(
-            self.lang_manager.translate(TranslationKeys.REMOVE_PROPERTY),
-            cw,
-        )
-
-        self.btn_generate_search_field = QPushButton(
-            self.lang_manager.translate(TranslationKeys.PROPERTY_GENERATE_SEARCH_FIELD),
-            cw,
-        )
-
-        self.btn_open_maa_amet.clicked.connect(self._handle_maa_amet_page)
-        self.btn_add_shp.clicked.connect(self._handle_file_import)
-        self.btn_add_shp_off_thread.clicked.connect(lambda: self._handle_file_import(off_thread=True))
-        self.btn_add_property.clicked.connect(self._on_add_property_clicked)
-        self.btn_remove_property.clicked.connect(self._on_remove_property_clicked)
-        self.btn_generate_search_field.clicked.connect(self._on_generate_search_field_clicked)
-
-        self.btn_open_maa_amet.setObjectName("ConfirmButton")
-        self.btn_add_shp.setObjectName("ConfirmButton")
-        self.btn_add_shp_off_thread.setObjectName("ConfirmButton")
-        self.btn_add_property.setObjectName("ConfirmButton")
-        self.btn_remove_property.setObjectName("ConfirmButton")
-        self.btn_generate_search_field.setObjectName("ConfirmButton")
-
-        self.btn_open_maa_amet.setProperty("variant", ButtonVariant.WARNING)
-        self.btn_add_shp.setProperty("variant", ButtonVariant.PRIMARY)
-        self.btn_add_shp_off_thread.setProperty("variant", ButtonVariant.PRIMARY)
-        self.btn_add_property.setProperty("variant", ButtonVariant.SUCCESS)
-        self.btn_remove_property.setProperty("variant", ButtonVariant.DANGER)
-        self.btn_generate_search_field.setProperty("variant", ButtonVariant.WARNING)
-
-
-        btn_row.addWidget(self.btn_open_maa_amet)
-        btn_row.addWidget(self.btn_add_shp)
-        btn_row.addWidget(self.btn_add_shp_off_thread)
-        btn_row.addWidget(self.btn_add_property)
-        btn_row.addWidget(self.btn_remove_property)
-        btn_row.addWidget(self.btn_generate_search_field)
-        btn_row.addStretch(1)
-
-        main_layout.addLayout(btn_row)
-
-        # Initial state deferred until widget is shown
-        self._apply_geospatial_mode()
+    def _handle_file_import_off_thread(self) -> None:
+        self._handle_file_import(off_thread=True)
 
     def set_geospatial_mode_active(self, active: bool) -> None:
         self._geospatial_mode_active = bool(active)
