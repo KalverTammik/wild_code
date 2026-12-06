@@ -4,6 +4,7 @@ No dialog state and no widgets; the easement preview dialog and its mixins call 
 """
 from __future__ import annotations
 
+from ...widgets.property_link_flow import property_label
 from typing import Optional
 
 from qgis.core import QgsDistanceArea, QgsProject, QgsUnitTypes
@@ -98,20 +99,7 @@ def format_area_display(square_meters: float, unit: str = AreaUnit.M) -> str:
 
 def format_property_label(number: str, feature=None) -> str:
     """'<address or place> — <number>' from the first filled address field, else the number."""
-    if feature is not None:
-        for fld in (
-            Katastriyksus.l_aadress,
-            Katastriyksus.ay_nimi,
-            Katastriyksus.ov_nimi,
-            Katastriyksus.mk_nimi,
-        ):
-            try:
-                value = feature[fld]
-                if value:
-                    return f"{value} — {number}"
-            except KeyError:
-                continue
-    return str(number or "")
+    return property_label(number, feature)
 
 
 def _ellipsoid_for(layer) -> str:

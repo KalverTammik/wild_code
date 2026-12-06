@@ -162,10 +162,11 @@ class PropertySummaryCard(QFrame):
         self.lbl_siht3_label.show()
         self.lbl_siht3_value.show()
 
-    def set_feature(self, feature) -> None:
+    def set_feature(self, feature) -> bool:
+        """Fill the card from a cadastral feature; False when it could not be filled (the card is then empty)."""
         if feature is None:
             self.clear()
-            return
+            return False
 
         try:
             katastritunnus = feature.attribute(Katastriyksus.tunnus)
@@ -221,3 +222,5 @@ class PropertySummaryCard(QFrame):
                 event="property_summary_card_set_feature_failed",
             )
             self.clear()
+            return False
+        return True

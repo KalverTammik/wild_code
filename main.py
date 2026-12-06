@@ -1,4 +1,6 @@
 import gc
+import time
+from contextlib import contextmanager
 from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtWidgets import QAction
 from qgis.core import QgsProject
@@ -28,6 +30,16 @@ from .ui.session_storage_warning import show_pending_storage_warning
 from .ui.session_ui_controller import SessionUIController
 from .ui.mfa_setup_notice import show_mfa_setup_notice
 from .utils.api_error_handling import MfaSetupNotifier
+
+@contextmanager
+def _timed_step(step: str):
+    """Logs how long one step of opening the plugin took (opening took 2.6 s before the window existed)."""
+    started = time.monotonic()
+    try:
+        yield
+    finally:
+        SwitchLogger.log("plugin_run_step", extra={"step": step, "ms": round((time.monotonic() - started) * 1000)})
+
 class WildCodePlugin:
     def __init__(self, iface):
         self.iface = iface
@@ -110,10 +122,13 @@ class WildCodePlugin:
         SwitchLogger.start_session()
         PythonFailLogger.start_session()
         SwitchLogger.log("plugin_run")
-        MapHelpers.cleanup_empty_import_layers(IMPORT_PROPERTY_TAG)
-        session = SessionManager()
-        session.load()
-        show_pending_storage_warning(parent=self.iface.mainWindow())
+        with _timed_step("cleanup_import_layers"):
+            MapHelpers.cleanup_empty_import_layers(IMPORT_PROPERTY_TAG)
+        with _timed_step("session_load"):
+            session = SessionManager()
+            session.load()
+        with _timed_step("storage_warning"):
+            show_pending_storage_warning(parent=self.iface.mainWindow())
         if not SessionManager.is_session_valid():
             self.pluginDialog = None
             old_listener = self._pending_login_listener
@@ -222,7 +237,8 @@ class WildCodePlugin:
                 self.pluginDialog = None
 
         if dlg is None:
-            dlg = PluginDialog()
+            with _timed_step("dialog_create"):
+                dlg = PluginDialog()
             self.pluginDialog = dlg
             dlg.finished.connect(self.reset_plugin_dialog)
             SwitchLogger.log("plugin_dialog_created")

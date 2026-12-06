@@ -45,20 +45,13 @@ class DialogGeometryWatcher:
         return new_move_event
 
     def _poll_geometry(self):
-        geo = self.dialog.geometry()
-        x, y, w, h = geo.x(), geo.y(), geo.width(), geo.height()
-        new_geom = (x, y, w, h)
-        if new_geom != self._last_geom:
-            self._last_geom = new_geom
-            if self.on_update:
-                self.on_update(x, y, w, h)
-            self.save_geometry(x, y, w, h)
+        self._update_size()
 
     def _update_size(self):
+        """Notify and save only when the geometry changed since it was last recorded."""
         geo = self.dialog.geometry()
         x, y, w, h = geo.x(), geo.y(), geo.width(), geo.height()
         new_geom = (x, y, w, h)
-        # Only notify/save when geometry actually changed since last recorded
         if new_geom != self._last_geom:
             self._last_geom = new_geom
             if self.on_update:

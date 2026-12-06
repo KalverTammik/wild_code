@@ -11,11 +11,13 @@ from .constants.file_paths import ConfigPaths
 from .constants.module_icons import IconNames
 from .constants.button_props import ButtonVariant, ButtonSize
 from .languages.language_manager import SUPPORTED_LANGUAGES, LanguageManager, get_current_language
-from .languages.language_preference import adopt_account_language, choose_language
+from .languages.language_preference import adopt_account_language_in_background, choose_language
 from .utils.SessionManager import SessionManager
 from .languages.translation_keys import TranslationKeys, DialogLabels
 from .python.api_client import APIClient
 from .python.GraphQLQueryLoader import GraphQLQueryLoader
+from .python.workers import FunctionWorker, start_worker
+from .Logs.python_fail_logger import PythonFailLogger
 from .utils.api_error_handling import ApiErrorKind, parse_tagged_message
 from .constants.module_names import Module
 from .ui.session_storage_warning import show_storage_warning
@@ -34,6 +36,8 @@ class LoginDialog(QDialog):
         self.api_token = None
         self.user = None
         self._authenticating = False
+        self._login_request = 0  # the answer of an older attempt (or one the user closed) is dropped
+        self._login_worker = None
         self._step = self._PASSWORD_STEP
         self.lang = LanguageManager()
         # Fixed width, height from the content: a wrapped error message grows the window instead of clipping.
@@ -299,6 +303,8 @@ class LoginDialog(QDialog):
         self.password_input.setFocus()
 
     def reject(self) -> None:
+        self._login_request += 1  # an answer still on its way must not sign in a closed window
+        self._authenticating = False
         self.show_password_step()
         super().reject()
 
@@ -310,7 +316,8 @@ class LoginDialog(QDialog):
             self.user,
             username=username,
         )
-        adopt_account_language()  # the plugin speaks the language of the Kavitro account from here on
+        # The plugin speaks the language of the Kavitro account from here on; read in the background.
+        adopt_account_language_in_background(_main_window_built)
         self.password_input.clear()
         self.mfa_code_input.clear()
         show_storage_warning(
@@ -393,43 +400,48 @@ class LoginDialog(QDialog):
         # Only drop the old session once the attempt is actually going out.
         SessionManager.clear()
         self._set_authenticating(True)
+        variables = {"input": {"username": username, "password": password}}
+        self._send_login_request(
+            "login.graphql", variables,
+            on_answer=lambda data: self._on_password_answer(username, data),
+            on_error=self._on_password_error,
+        )
 
-        api = APIClient()
+    def _on_password_answer(self, username: str, data) -> None:
+        login_data = (data or {}).get("login") or {}
+        api_token = login_data.get("accessToken")
+        if api_token:
+            self._finish_login(username, api_token)
+        else:
+            self._show_mfa_step()
+
+    def _on_password_error(self, message: str) -> None:
+        msg, username_error, password_error = self._classify_login_error(message)
+        self._show_login_error(msg, username=username_error, password=password_error)
+
+    def _send_login_request(self, query_file: str, variables: dict, *, on_answer, on_error) -> None:
+        """Send a sign-in request on a worker thread; on the GUI thread it froze QGIS for about 2 s."""
+        self._login_request += 1
+        request = self._login_request
+        worker = FunctionWorker(_send_login_query, query_file, variables)
+        worker.finished.connect(lambda data, r=request: self._deliver(r, on_answer, data))
+        worker.error.connect(lambda message, r=request: self._deliver(r, on_error, message))
+        self._login_worker = worker
+        start_worker(worker)
+
+    def _deliver(self, request: int, handler, value) -> None:
+        if request != self._login_request:
+            return  # a newer attempt, or the window was closed meanwhile
+        self._login_worker = None
         try:
-            graphql = GraphQLQueryLoader().load_query_by_module(
-                Module.USER.value,
-                "login.graphql",
-            )
-            variables = {
-                "input": {
-                    "username": username,
-                    "password": password,
-                }
-            }
-            # Use shared client for consistent headers and error handling; no auth required for login
-            data = api.send_query(
-                graphql,
-                variables=variables,
-                require_auth=False,
-                timeout=10,
-                retry_network=False,
-                retry_rate_limits=False,
-            )
-            login_data = (data or {}).get("login") or {}
-            api_token = login_data.get("accessToken")
-            if api_token:
-                self._finish_login(username, api_token)
-            else:
-                self._show_mfa_step()
-        except Exception as e:
-            msg, username_error, password_error = self._classify_login_error(e)
-            self._show_login_error(
-                msg,
-                username=username_error,
-                password=password_error,
-            )
+            handler(value)
+        except Exception as exc:  # worker signal slot: a bug here must not abort QGIS
+            PythonFailLogger.log_exception(exc, module="auth", event="login_answer_failed")
         finally:
-            self._set_authenticating(False)
+            try:
+                self._set_authenticating(False)
+            except RuntimeError:  # the window is gone
+                pass
 
     @staticmethod
     def _normalize_mfa_code(value: str) -> str:
@@ -467,53 +479,49 @@ class LoginDialog(QDialog):
         username = self.username_input.text().strip()
         password = self.password_input.text()
         self._set_authenticating(True)
+        variables = {"input": {"username": username, "password": password, "mfaCode": code}}
+        self._send_login_request(
+            "login_mfa.graphql", variables,
+            on_answer=lambda data: self._on_mfa_answer(username, data),
+            on_error=self._on_mfa_error,
+        )
 
-        try:
-            graphql = GraphQLQueryLoader().load_query_by_module(
-                Module.USER.value,
-                "login_mfa.graphql",
-            )
-            data = APIClient().send_query(
-                graphql,
-                variables={
-                    "input": {
-                        "username": username,
-                        "password": password,
-                        "mfaCode": code,
-                    }
-                },
-                require_auth=False,
-                timeout=10,
-                retry_network=False,
-                retry_rate_limits=False,
-            )
-            login_data = (data or {}).get("login") or {}
-            api_token = login_data.get("accessToken")
-            if api_token:
-                self._finish_login(username, api_token)
-                return
-            if login_data.get("requiresMfa") is True:
-                self.mfa_code_input.clear()
-                self._show_mfa_error(
-                    self.lang.translate(TranslationKeys.MFA_CODE_INVALID),
-                    code=True,
-                )
-                self.mfa_code_input.setFocus()
-                return
-            self._show_mfa_error(
-                self.lang.translate(TranslationKeys.LOGIN_SERVER_UNAVAILABLE)
-            )
-        except Exception as e:
-            msg, username_error, password_error = self._classify_login_error(e)
-            if username_error or password_error:
-                self.show_password_step()
-                self._show_login_error(
-                    msg,
-                    username=username_error,
-                    password=password_error,
-                )
-            else:
-                self._show_mfa_error(msg)
-        finally:
-            self._set_authenticating(False)
+    def _on_mfa_answer(self, username: str, data) -> None:
+        login_data = (data or {}).get("login") or {}
+        api_token = login_data.get("accessToken")
+        if api_token:
+            self._finish_login(username, api_token)
+            return
+        if login_data.get("requiresMfa") is True:
+            self.mfa_code_input.clear()
+            self._show_mfa_error(self.lang.translate(TranslationKeys.MFA_CODE_INVALID), code=True)
+            self.mfa_code_input.setFocus()
+            return
+        self._show_mfa_error(self.lang.translate(TranslationKeys.LOGIN_SERVER_UNAVAILABLE))
 
+    def _on_mfa_error(self, message: str) -> None:
+        msg, username_error, password_error = self._classify_login_error(message)
+        if username_error or password_error:
+            self.show_password_step()
+            self._show_login_error(msg, username=username_error, password=password_error)
+        else:
+            self._show_mfa_error(msg)
+
+
+def _send_login_query(query_file: str, variables: dict) -> dict:
+    """Runs on the worker thread: one sign-in request, no session needed."""
+    graphql = GraphQLQueryLoader().load_query_by_module(Module.USER.value, query_file)
+    return APIClient().send_query(
+        graphql,
+        variables=variables,
+        require_auth=False,
+        timeout=10,
+        retry_network=False,
+        retry_rate_limits=False,
+    )
+
+
+def _main_window_built() -> bool:
+    from .dialog import PluginDialog  # here: the main window imports the sign-in window
+
+    return PluginDialog.get_instance() is not None

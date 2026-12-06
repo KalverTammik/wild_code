@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Callable, Iterable, Optional
 
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QEventLoop, Qt
 from qgis.PyQt.QtWidgets import QApplication, QProgressDialog
 
 from ...languages.translation_keys import TranslationKeys
@@ -26,6 +26,19 @@ class WorksPendingGisReviewMixin:
         on_created: Optional[Callable[[str], None]] = None,
         progress_anchor=None,
     ) -> bool:
+        # The map button's progress bubble is not modal: a second click must not start a second scan.
+        if getattr(self, "_reviewing_pending_gis", False):
+            return False
+        self._reviewing_pending_gis = True
+        try:
+            return self._review_pending_gis_features(
+                parent_window=parent_window, allowed_type_ids=allowed_type_ids,
+                on_created=on_created, progress_anchor=progress_anchor,
+            )
+        finally:
+            self._reviewing_pending_gis = False
+
+    def _review_pending_gis_features(self, *, parent_window, allowed_type_ids, on_created, progress_anchor) -> bool:
         works_layer = WorksLayerService.resolve_main_layer(dialogs=ModernMessageDialog)
         if works_layer is None:
             return False
@@ -80,7 +93,7 @@ class WorksPendingGisReviewMixin:
         else:
             progress.show()
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        QApplication.processEvents()
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
         try:
             return WorksLayerService.pending_gis_work_features(works_layer)
@@ -88,7 +101,7 @@ class WorksPendingGisReviewMixin:
             QApplication.restoreOverrideCursor()
             progress.close()
             progress.deleteLater()
-            QApplication.processEvents()
+            QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
     def _make_scan_progress_widget(self, *, parent_window=None, progress_anchor=None):
         text = self._lang.translate(TranslationKeys.WORKS_PENDING_GIS_CHECKING)

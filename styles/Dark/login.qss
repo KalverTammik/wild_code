@@ -1,6 +1,6 @@
 QLabel#errorLabel {
-    color: #d32f2f;
-    font-weight: bold;
+    color: #e08a86;
+    font-weight: normal;
 }
 /* ========================================== */
 /* Login Window Theme (DarkTheme version) */
@@ -38,13 +38,13 @@ QLineEdit:focus {
 }
 
 QLineEdit[validationState="error"] {
-    border: 1.5px solid #ef5350;
-    background-color: #3a272b;
+    border: 1px solid #b86a68;
+    background-color: #33292b;
 }
 
 QLineEdit[validationState="error"]:focus {
-    border: 1.5px solid #ef5350;
-    background-color: #3a272b;
+    border: 1px solid #b86a68;
+    background-color: #33292b;
 }
 
 QPushButton#togglePasswordButton {

@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Optional
 
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import QObject, pyqtSlot, pyqtSignal
+from qgis.PyQt.QtCore import QObject, QTimer, pyqtSlot, pyqtSignal
 from qgis.core import QgsFeatureRequest, QgsGeometry, QgsVectorLayer
 
 from ...Logs.python_fail_logger import PythonFailLogger
@@ -13,18 +13,23 @@ from ...languages.translation_keys import TranslationKeys
 from ...python.api_actions import APIModuleActions
 from ...python.latest_request import LatestRequest
 from ...utils.SessionManager import SessionManager
+from ...utils.MapTools.MapHelpers import FeatureActions
 from ...constants.module_names import Module
 from .works_layer_service import WorksLayerService
 
 
 class WorksSyncService(QObject):
     geometry_sync_failed = pyqtSignal(str)
+    # Task ids on the works layer that Kavitro no longer returns (deleted, trashed or out of reach).
+    missing_tasks_found = pyqtSignal(list)
     # Status colours a flow already knows for its next geometry change (task id -> colour): the sync then
     # sends the new location without reading the task first. Class-wide, since the flow and the sync that
     # listens to the layer are different objects.
     _known_status_colors: dict[str, str] = {}
     # Task ids whose latest location did not reach Kavitro, for the flow that moved them to ask about.
     _failed_geometry_tasks: set[str] = set()
+    # Missing task ids the user has already been told about in this QGIS session: asked once, not on every sync.
+    _reported_missing_tasks: set[str] = set()
 
     @classmethod
     def expect_geometry_change(cls, task_id: str, *, status_color: str) -> None:
@@ -151,9 +156,11 @@ class WorksSyncService(QObject):
             return
         if self._is_layer_editable(layer, event="works_sync_apply_skipped_layer_editable"):
             return
-        self._log_missing_backend_tasks(task_ids, tasks_by_id)
+        missing_ids = self._log_missing_backend_tasks(task_ids, tasks_by_id)
         if not tasks_by_id:
+            # Nothing came back at all: a failed read, not deleted tasks. Never offer a clean-up then.
             return
+        self._report_missing_tasks(missing_ids)
 
         pending_updates: list[tuple[int, dict[str, object], object]] = []
         skipped_geometries: list[str] = []
@@ -480,11 +487,11 @@ class WorksSyncService(QObject):
         )
 
     @staticmethod
-    def _log_missing_backend_tasks(task_ids: list[str], tasks_by_id: dict[str, dict]) -> None:
+    def _log_missing_backend_tasks(task_ids: list[str], tasks_by_id: dict[str, dict]) -> list[str]:
         returned_ids = {str(task_id).strip() for task_id in (tasks_by_id or {}).keys() if str(task_id).strip()}
         missing_ids = [str(task_id) for task_id in task_ids if str(task_id) not in returned_ids]
         if not missing_ids:
-            return
+            return []
         PythonFailLogger.log(
             "works_sync_missing_backend_tasks",
             module=Module.WORKS.value,
@@ -495,6 +502,31 @@ class WorksSyncService(QObject):
                 "returned": len(returned_ids),
             },
         )
+        return missing_ids
+
+    def _report_missing_tasks(self, missing_ids: list[str]) -> None:
+        """Tell the module once per QGIS session; after this sync has finished writing the layer."""
+        new_ids = [task_id for task_id in missing_ids if task_id not in WorksSyncService._reported_missing_tasks]
+        if not new_ids:
+            return
+        WorksSyncService._reported_missing_tasks.update(new_ids)
+        QTimer.singleShot(0, lambda: self.missing_tasks_found.emit(new_ids))
+
+    def remove_missing_task_features(self, task_ids: list[str]) -> tuple[bool, int, str]:
+        """Delete the works layer features of these task ids (the user confirmed). (ok, count, error)."""
+        layer = self.attach()
+        if not isinstance(layer, QgsVectorLayer) or not layer.isValid():
+            return False, 0, ""
+        task_id_field = WorksLayerService.resolve_task_id_field_name(layer)
+        if not task_id_field:
+            return False, 0, ""
+        ok, feature_ids, error = FeatureActions.delete_features_by_field_values(layer, task_id_field, list(task_ids))
+        PythonFailLogger.log(
+            "works_missing_tasks_removed" if ok else "works_missing_tasks_remove_failed",
+            module=Module.WORKS.value,
+            extra={"tasks": ",".join(task_ids[:20]), "features": len(feature_ids)},
+        )
+        return ok, len(feature_ids), error
 
     def _stamp_geometry_audit_fields(self, *, layer: QgsVectorLayer, feature_ids: list[int]) -> None:
         if not feature_ids:

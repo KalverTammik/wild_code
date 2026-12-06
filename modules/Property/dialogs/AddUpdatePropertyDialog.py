@@ -28,6 +28,7 @@ from ..FlowControllers.property_dialog_phase import (CancelTarget,
                                                      PropertyDialogMode, PropertyDialogState)
 from ....utils.property.property_row_builder import PropertyRowBuilder
 from ....ui.theme_manager import ThemeManager
+from ....ui.window_state.input_lock import input_locked
 from ....widgets.DelayHelpers.glow_progress_bar import GlowProgressBar
 
 from ....constants.button_props import ButtonVariant, ButtonSize
@@ -657,6 +658,11 @@ class AddPropertyDialog(PropertyAddRunMixin, PropertyAttentionChecksMixin, Prope
             self._exit_map_selection_mode()
 
     def _set_table_from_features(self, feats) -> None:
+        """Fill the table; a large import paints as it goes, but the window takes no input meanwhile."""
+        with input_locked(self):
+            self._set_table_from_features_now(feats)
+
+    def _set_table_from_features_now(self, feats) -> None:
         features = list(feats or [])
         feature_count = len(features)
 

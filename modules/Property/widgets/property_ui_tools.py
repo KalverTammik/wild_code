@@ -10,7 +10,6 @@ from ....python.GraphQLQueryLoader import GraphQLQueryLoader
 from ....languages.language_manager import LanguageManager
 from ....languages.translation_keys import TranslationKeys
 from ....utils.api_error_handling import user_message
-from ....languages.MaaAmetFieldFormater import format_field
 from ....ui.messages_helper import ModernMessageDialog
 from ....utils.MapTools.MapHelpers import ActiveLayersHelper
 from ....utils.MapTools.item_selector_tools import PropertiesSelectors
@@ -157,61 +156,17 @@ class PropertyUITools:
         if not features:
             return  # No selection
         feature = features[0]  # Use the first (and assumed only) selected feature
-        try:
-            cadastral_value = self._fill_summary_card(card, feature)
-        except Exception as e:
-            PythonFailLogger.log_exception(
-                e,
-                module=Module.PROPERTY.value,
-                event="property_display_error",
-            )
+        # The card fills itself (also in the easement and project previews); a card it could not
+        # fill has logged why and is empty, and then no related records are asked for.
+        if not card.set_feature(feature):
             return
+        try:
+            katastritunnus = feature.attribute(Katastriyksus.tunnus)
+        except KeyError:  # a layer without the cadastral number field
+            katastritunnus = None
+        cadastral_value = str(katastritunnus) if self._is_not_null(katastritunnus) else None
         if trigger_connections:
             self._load_property_connections(cadastral_value)
-
-    def _fill_summary_card(self, card, feature) -> Optional[str]:
-        """Write the feature's cadastral data into the summary card; returns its tunnus, if any."""
-        katastritunnus = feature.attribute(Katastriyksus.tunnus)
-        cadastral_value = str(katastritunnus) if self._is_not_null(katastritunnus) else None
-        card.lbl_katastritunnus_value.setText(format_field(Katastriyksus.tunnus, katastritunnus))
-
-        card.lbl_address_value.setText(self._address_text(feature))
-
-        card.lbl_area_value.setText(
-            format_field(Katastriyksus.pindala, feature.attribute(Katastriyksus.pindala)))
-
-        # Sihtotstarve: 3 separate labels, each hidden when its value is NULL.
-        siht_fields = (Katastriyksus.siht1, Katastriyksus.siht2, Katastriyksus.siht3)
-        share_fields = (Katastriyksus.so_prts1, Katastriyksus.so_prts2, Katastriyksus.so_prts3)
-        siht_values = [feature.attribute(field) for field in siht_fields]
-        share_values = [feature.attribute(field) for field in share_fields]
-        siht_widgets = (
-            (card.lbl_siht1_label, card.lbl_siht1_value),
-            (card.lbl_siht2_label, card.lbl_siht2_value),
-            (card.lbl_siht3_label, card.lbl_siht3_value),
-        )
-        for (label_widget, value_widget), siht_field, siht_value, share_field, share_value in zip(
-                siht_widgets, siht_fields, siht_values, share_fields, share_values):
-            self._update_siht_label(label_widget, value_widget, siht_field, siht_value, share_field, share_value)
-
-        # Registration date, modification date and property registry number.
-        for field, value_widget in (
-                (Katastriyksus.registr, card.lbl_registr_value),
-                (Katastriyksus.muudet, card.lbl_muudet_value),
-                (Katastriyksus.kinnistu, card.lbl_kinnistu_value)):
-            value_widget.setText(format_field(field, feature.attribute(field)))
-
-        return cadastral_value
-
-    def _address_text(self, feature) -> str:
-        parts = [
-            str(value)
-            for value in (feature.attribute(Katastriyksus.l_aadress),
-                          feature.attribute(Katastriyksus.ay_nimi),
-                          feature.attribute(Katastriyksus.mk_nimi))
-            if self._is_not_null(value)
-        ]
-        return ", ".join(parts) if parts else "..."
 
     @staticmethod
     def _is_not_null(value):
@@ -220,20 +175,6 @@ class PropertyUITools:
             and str(value).strip()
             and str(value).upper() != 'NULL'
         )
-
-    @staticmethod
-    def _update_siht_label(label_widget, value_widget, field_name, field_value, percentage_field, percentage_value):
-        formatted_value = format_field(field_name, field_value)
-        if formatted_value == '---':
-            label_widget.hide()
-            value_widget.hide()
-            return
-
-        percentage_text = format_field(percentage_field, percentage_value)
-        suffix = f" {percentage_text}" if percentage_text != '---' else ""
-        value_widget.setText(f"{formatted_value}{suffix}")
-        label_widget.show()
-        value_widget.show()
 
     def _load_property_connections(self, cadastral_number: Optional[str]):
         ui = self._get_active_ui()

@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Iterable
+from ....widgets.property_link_flow import labels_for_features, labels_from_layer, start_property_selection
 from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtWidgets import (
     QDialog,
@@ -13,7 +13,7 @@ from ....constants.cadastral_fields import Katastriyksus
 from ....languages.translation_keys import TranslationKeys
 from ....utils.api_error_handling import user_message
 from ....python.api_actions import APIModuleActions
-from ....utils.MapTools.MapHelpers import ActiveLayersHelper, MapHelpers
+from ....utils.MapTools.MapHelpers import ActiveLayersHelper
 from ....utils.MapTools.MapSelectionOrchestrator import MapSelectionOrchestrator
 from ....utils.layers.field_value_problems import field_value_problems_note
 from ....utils.layers.module_layer_service_base import FieldValueProblem
@@ -173,24 +173,7 @@ class EasementPropertyEditorMixin:
         self._reset_area_calculations()
 
     def _existing_property_display(self, main_layer) -> dict[str, str]:
-        existing_display: dict[str, str] = {}
-        existing_numbers = set(self._connected_property_numbers or [])
-        if existing_numbers and main_layer is not None:
-            existing_feats = MapHelpers.find_features_by_fields_and_values(
-                main_layer,
-                Katastriyksus.tunnus,
-                list(existing_numbers),
-            )
-            for feat in existing_feats or []:
-                try:
-                    num = feat[Katastriyksus.tunnus]
-                except KeyError:
-                    num = None
-                if num and num in existing_numbers:
-                    existing_display[num] = format_property_label(num, feat)
-        for num in existing_numbers:
-            existing_display.setdefault(num, format_property_label(num))
-        return existing_display
+        return labels_from_layer(self._connected_property_numbers or [], main_layer)
 
     def _merge_selected_properties_into_editor(self, selected_numbers: list[str], selected_features: list) -> None:
         feature_by_number: dict[str, object] = {}
@@ -442,16 +425,7 @@ class EasementPropertyEditorMixin:
 
     def _open_property_link_review_dialog(self, selected_numbers: list[str], selected_features: list, main_layer) -> None:
         existing_display = self._existing_property_display(main_layer)
-        selected_display: dict[str, str] = {}
-        for feat in selected_features or []:
-            try:
-                num = feat[Katastriyksus.tunnus]
-            except KeyError:
-                num = None
-            if num:
-                selected_display[str(num)] = format_property_label(str(num), feat)
-        for num in selected_numbers:
-            selected_display.setdefault(num, format_property_label(num))
+        selected_display = labels_for_features(selected_numbers, selected_features)
 
         dialog = PropertyLinkReviewDialog(existing_display, selected_display, self._lang)
         result = dialog.exec()
@@ -514,45 +488,15 @@ class EasementPropertyEditorMixin:
             self._finish_property_selection()
 
         self._property_selection_orchestrator = MapSelectionOrchestrator(parent=self)
-
-        def _on_selected(_layer, features: Iterable):
-            self._exit_property_selection_mode()
-            cadastral_numbers: list[str] = []
-            selected_features = list(features or [])
-            for feature in selected_features:
-                try:
-                    tunnus = feature[Katastriyksus.tunnus]
-                except KeyError:
-                    tunnus = None
-                if tunnus:
-                    cadastral_numbers.append(str(tunnus))
-
-            if not cadastral_numbers:
-                ModernMessageDialog.show_warning(
-                    self._lang.translate(TranslationKeys.ERROR),
-                    self._lang.translate(TranslationKeys.MAP_SELECTION_NONE),
-                )
-                self._finish_property_selection()
-                return
-
-            self._open_property_link_review_dialog(cadastral_numbers, selected_features, main_layer)
-
-        started = self._property_selection_orchestrator.start_selection_for_layer(
+        start_property_selection(
+            self._property_selection_orchestrator,
             main_layer,
-            on_selected=_on_selected,
-            selection_tool="rectangle",
-            restore_pan=True,
-            min_selected=1,
-            max_selected=None,
-            clear_filter=False,
-            keep_existing_selection=bool(self._connected_property_numbers),
+            self._lang,
+            on_numbers=lambda numbers, features: self._open_property_link_review_dialog(numbers, features, main_layer),
+            keep_existing=bool(self._connected_property_numbers),
             before_start=self._enter_property_selection_mode,
             on_abandoned=self._abandon_property_selection,
+            on_done=self._exit_property_selection_mode,
+            on_empty=self._finish_property_selection,
+            on_not_started=self._abandon_property_selection,
         )
-        if not started:
-            self._exit_property_selection_mode()
-            self._finish_property_selection()
-            ModernMessageDialog.show_warning(
-                self._lang.translate(TranslationKeys.ERROR),
-                self._lang.translate(TranslationKeys.MAP_SELECTION_START_FAILED),
-            )

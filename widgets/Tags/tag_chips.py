@@ -4,6 +4,7 @@ one capsule per group and a neutral one for the ungrouped.
 They stand on one line: as many tags as fit, at least one; hovering the "+N" mark shows the rest."""
 from __future__ import annotations
 
+from ...ui.theme_palette import text_tones
 from typing import Iterable, NamedTuple, Optional, Sequence
 
 from qgis.PyQt.QtCore import QSize, Qt
@@ -232,8 +233,7 @@ class TagChipsView(OverflowRow):
     def retheme(self) -> None:
         dark = ThemeManager.effective_theme() == "dark"
         accent = "9,144,143" if dark else "33,136,255"
-        text = "#d4d4de" if dark else "#24292e"
-        muted = "#9aa4b2" if dark else "#6a737d"
+        text, muted = text_tones(dark)
         line = "rgba(150,150,160,0.35)" if dark else "rgba(60,80,100,0.18)"
         corner = RADIUS - 1  # of the name end, inside the border
         rules = [

@@ -382,8 +382,8 @@ class IdentifyToolTest(LoggedCase):
             QgsCoordinateReferenceSystem("EPSG:4326")
         )
         point = QgsPointXY(24.0, 58.0)
-        with patch.object(identify_module, "iface", interface), patch.object(
-            identify_module, "QgsCoordinateTransform", side_effect=RuntimeError("proj")
+        with patch.object(identify_module, "iface", interface), patch(
+            "Kavitro_dev.utils.layers.map_point_lookup.QgsCoordinateTransform", side_effect=RuntimeError("proj")
         ):
             result = ModuleIdentifyToolController._point_in_layer_crs(point, memory_layer())
 

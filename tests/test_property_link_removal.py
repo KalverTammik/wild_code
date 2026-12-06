@@ -31,6 +31,7 @@ from Kavitro_dev.python.actions import property_link_actions as actions_module
 from Kavitro_dev.python.actions.property_link_actions import PropertyLinkActions
 from Kavitro_dev.widgets.DataDisplayWidgets import module_action_buttons as buttons_module
 from Kavitro_dev.widgets.DataDisplayWidgets import property_link_removal as removal_module
+from Kavitro_dev.widgets import property_link_flow as link_flow_module
 from Kavitro_dev.widgets.DataDisplayWidgets.LinkReviewDialog import PropertyLinkReviewDialog
 
 _APP = QgsApplication.instance() or QgsApplication([], False)
@@ -229,7 +230,7 @@ class ReviewFlowTest(Case):
         self.confirm = self.start(buttons_module, "confirm_link_removal", return_value=True)
         self.layer = Mock()
         self.start(buttons_module.ActiveLayersHelper, "resolve_main_property_layer", return_value=self.layer)
-        self.start(buttons_module.MapHelpers, "find_features_by_fields_and_values", return_value=[])
+        self.start(link_flow_module.MapHelpers, "find_features_by_fields_and_values", return_value=[])
         self.start(buttons_module.PropertiesSelectors, "show_connected_properties_on_map")
         self.orchestrator = Mock()
         self.orchestrator.start_selection_for_layer.return_value = True

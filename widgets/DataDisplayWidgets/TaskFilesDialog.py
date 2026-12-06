@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 from typing import Optional
 
-from qgis.PyQt.QtCore import QLocale, Qt, pyqtSlot
+from qgis.PyQt.QtCore import QEventLoop, QLocale, Qt, pyqtSlot
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -172,7 +172,8 @@ class TaskFilesDialog(QDialog):
 
     def _run_with_busy_cursor(self, callback):
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        QApplication.processEvents()
+        # Paint the cursor, but leave clicks for later: one delivered here would run inside this call.
+        QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
         try:
             return callback()
         finally:

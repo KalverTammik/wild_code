@@ -102,6 +102,64 @@ class ModuleFeatureEditMessages:
     title_success: str
 
 
+def feature_workflow_messages(
+    lang,
+    *,
+    draw_start_failed: str,
+    draw_save_failed: str,
+    draw_layer_save_failed: str,
+    draw_success: str,
+    attach_start_failed: Optional[str] = None,
+    attach_not_found: Optional[str] = None,
+    attach_save_failed: Optional[str] = None,
+    attach_success: Optional[str] = None,
+    edit_not_found: Optional[str] = None,
+    edit_start_failed: Optional[str] = None,
+    edit_ready: Optional[str] = None,
+) -> dict:
+    """The attach, draw and edit messages of a module from its translation keys.
+
+    Every module repeated the same three blocks; only the keys differ. A key left out reuses the
+    draw one (attach and edit say what drawing says), and a missing "not found" text stays empty.
+    Pass the result into ModuleFeatureWorkflowConfig with **.
+    """
+    def text(key: Optional[str], **fields) -> str:
+        if not key:
+            return ""
+        translated = lang.translate(key)
+        return translated.format(**fields) if fields else translated
+
+    error, warning, success = (lang.translate(TranslationKeys.ERROR), lang.translate(TranslationKeys.WARNING),
+                               lang.translate(TranslationKeys.SUCCESS))
+    templates = {"item_id": "{item_id}", "error": "{error}"}
+    return {
+        "attach_messages": ModuleFeatureAttachMessages(
+            start_failed=text(attach_start_failed or draw_start_failed),
+            feature_not_found=text(attach_not_found),
+            save_failed_template=text(attach_save_failed or draw_save_failed, **templates),
+            success=text(attach_success or draw_success, item_id="{item_id}"),
+            title_error=error,
+            title_warning=warning,
+            title_success=success,
+        ),
+        "draw_messages": ModuleFeatureDrawMessages(
+            start_failed=text(draw_start_failed),
+            layer_save_failed_template=text(draw_layer_save_failed, **templates),
+            sync_failed_template=text(draw_save_failed, **templates),
+            success=text(draw_success, item_id="{item_id}"),
+            title_error=error,
+            title_success=success,
+        ),
+        "edit_messages": ModuleFeatureEditMessages(
+            not_found=text(edit_not_found, item_id="{item_id}"),
+            start_failed=text(edit_start_failed or draw_start_failed),
+            ready=text(edit_ready or draw_success, item_id="{item_id}"),
+            title_error=error,
+            title_success=success,
+        ),
+    }
+
+
 @dataclass(frozen=True)
 class ModuleFeatureWorkflowConfig:
     log_module: str

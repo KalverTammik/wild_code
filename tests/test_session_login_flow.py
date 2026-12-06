@@ -356,9 +356,13 @@ class FinishedLoginWarningTest(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self) -> None:
-        language_patch = patch.object(login_dialog_module, "adopt_account_language")  # no real request in tests
+        language_patch = patch.object(login_dialog_module, "adopt_account_language_in_background")  # no real request
         self.adopt_language = language_patch.start()
         self.addCleanup(language_patch.stop)
+        # The sign-in request runs on a worker thread; here it runs at once, so the answer is there on return.
+        worker_patch = patch.object(login_dialog_module, "start_worker", side_effect=lambda worker: worker.run())
+        worker_patch.start()
+        self.addCleanup(worker_patch.stop)
 
     def test_login_adopts_the_account_language_after_the_session_is_set(self) -> None:
         window = login_dialog_module.LoginDialog()

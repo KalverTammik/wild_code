@@ -166,15 +166,18 @@ class ProjectBaseLayersService:
     def _remove_entry(key: str) -> None:
         ProjectBaseLayersService._project().removeEntry(ProjectBaseLayerKeys.SECTION, key)
 
-    def evel_enabled(self, value=_UNSET, *, clear: bool = False) -> bool:
+    def _bool_entry(self, key: str, value, *, clear: bool) -> bool:
+        """Read, write or clear an on/off project entry (stored as "true"/"false")."""
         if clear:
-            self._remove_entry(ProjectBaseLayerKeys.EVEL_ENABLED)
+            self._remove_entry(key)
             return False
         if value is _UNSET:
-            stored = self._read_entry(ProjectBaseLayerKeys.EVEL_ENABLED, "false").lower()
-            return stored in {"1", "true", "yes", "on"}
-        self._write_entry(ProjectBaseLayerKeys.EVEL_ENABLED, "true" if bool(value) else "false")
+            return self._read_entry(key, "false").lower() in {"1", "true", "yes", "on"}
+        self._write_entry(key, "true" if bool(value) else "false")
         return bool(value)
+
+    def evel_enabled(self, value=_UNSET, *, clear: bool = False) -> bool:
+        return self._bool_entry(ProjectBaseLayerKeys.EVEL_ENABLED, value, clear=clear)
 
     def layer_identifier(self, key: str, value=_UNSET, *, clear: bool = False) -> str:
         if clear:
@@ -211,14 +214,7 @@ class ProjectBaseLayersService:
         self.clear_sewer_mapping_state()
 
     def sewer_mapping_enabled(self, value=_UNSET, *, clear: bool = False) -> bool:
-        if clear:
-            self._remove_entry(ProjectBaseLayerKeys.SEWER_MAPPING_ENABLED)
-            return False
-        if value is _UNSET:
-            stored = self._read_entry(ProjectBaseLayerKeys.SEWER_MAPPING_ENABLED, "false").lower()
-            return stored in {"1", "true", "yes", "on"}
-        self._write_entry(ProjectBaseLayerKeys.SEWER_MAPPING_ENABLED, "true" if bool(value) else "false")
-        return bool(value)
+        return self._bool_entry(ProjectBaseLayerKeys.SEWER_MAPPING_ENABLED, value, clear=clear)
 
     def sewer_mapping_field(self, value=_UNSET, *, clear: bool = False) -> str:
         if clear:

@@ -11,11 +11,9 @@ from ...python.api_actions import APIModuleActions
 from ...utils.layers.module_layer_service_base import FieldValueProblem
 from ...ui.map_tools.module_feature_controllers import (
     FeatureLinkResult,
-    ModuleFeatureAttachMessages,
-    ModuleFeatureDrawMessages,
-    ModuleFeatureEditMessages,
     ModuleFeatureWorkflow,
     ModuleFeatureWorkflowConfig,
+    feature_workflow_messages,
     ask_existing_feature_mode,
 )
 from ...ui.messages_helper import ModernMessageDialog
@@ -61,38 +59,12 @@ class ProjectsFeatureMapController:
                 item_number=str((current_item or {}).get("projectNumber") or (current_item or {}).get("number") or "").strip(),
                 item_name=str((current_item or {}).get("name") or (current_item or {}).get("title") or "").strip(),
             ),
-            attach_messages=ModuleFeatureAttachMessages(
-                start_failed=self._lang.translate(TranslationKeys.PROJECT_DRAW_NEW_START_FAILED),
-                feature_not_found="",
-                save_failed_template=self._lang.translate(TranslationKeys.PROJECT_DRAW_NEW_SAVE_FAILED).format(
-                    item_id="{item_id}",
-                    error="{error}",
-                ),
-                success=self._lang.translate(TranslationKeys.PROJECT_DRAW_NEW_SUCCESS).format(item_id="{item_id}"),
-                title_error=self._lang.translate(TranslationKeys.ERROR),
-                title_warning=self._lang.translate(TranslationKeys.WARNING),
-                title_success=self._lang.translate(TranslationKeys.SUCCESS),
-            ),
-            draw_messages=ModuleFeatureDrawMessages(
-                start_failed=self._lang.translate(TranslationKeys.PROJECT_DRAW_NEW_START_FAILED),
-                layer_save_failed_template=self._lang.translate(TranslationKeys.PROJECT_DRAW_NEW_LAYER_SAVE_FAILED).format(
-                    item_id="{item_id}",
-                    error="{error}",
-                ),
-                sync_failed_template=self._lang.translate(TranslationKeys.PROJECT_DRAW_NEW_SAVE_FAILED).format(
-                    item_id="{item_id}",
-                    error="{error}",
-                ),
-                success=self._lang.translate(TranslationKeys.PROJECT_DRAW_NEW_SUCCESS).format(item_id="{item_id}"),
-                title_error=self._lang.translate(TranslationKeys.ERROR),
-                title_success=self._lang.translate(TranslationKeys.SUCCESS),
-            ),
-            edit_messages=ModuleFeatureEditMessages(
-                not_found="",
-                start_failed=self._lang.translate(TranslationKeys.PROJECT_DRAW_NEW_START_FAILED),
-                ready=self._lang.translate(TranslationKeys.PROJECT_DRAW_NEW_SUCCESS).format(item_id="{item_id}"),
-                title_error=self._lang.translate(TranslationKeys.ERROR),
-                title_success=self._lang.translate(TranslationKeys.SUCCESS),
+            **feature_workflow_messages(
+                self._lang,
+                draw_start_failed=TranslationKeys.PROJECT_DRAW_NEW_START_FAILED,
+                draw_save_failed=TranslationKeys.PROJECT_DRAW_NEW_SAVE_FAILED,
+                draw_layer_save_failed=TranslationKeys.PROJECT_DRAW_NEW_LAYER_SAVE_FAILED,
+                draw_success=TranslationKeys.PROJECT_DRAW_NEW_SUCCESS,
             ),
         )
 

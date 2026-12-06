@@ -17,7 +17,6 @@ from qgis.core import (
     QgsMapLayer,
     QgsPointXY,
     QgsProject,
-    QgsRectangle,
     QgsVectorLayer,
     QgsWkbTypes,
 )
@@ -30,6 +29,7 @@ from ...Logs.python_fail_logger import PythonFailLogger
 from ..MapTools.MapHelpers import MapHelpers
 from ..SessionManager import SessionManager
 from ..geometry_payload import GeometryPayloadService
+from .map_point_lookup import canvas_point_in_layer_crs, feature_under_point, search_radius
 from ...constants.module_names import Module
 from ..user_dialogs import UserDialogs
 
@@ -552,12 +552,7 @@ class ModuleLayerServiceBase:
             return point
 
         try:
-            source_crs = canvas.mapSettings().destinationCrs()
-            target_crs = layer.crs()
-            if not source_crs.isValid() or not target_crs.isValid() or source_crs == target_crs:
-                return point
-            transform = QgsCoordinateTransform(source_crs, target_crs, QgsProject.instance().transformContext())
-            return transform.transform(point)
+            return canvas_point_in_layer_crs(canvas, point, layer)
         except Exception as exc:
             PythonFailLogger.log_exception(
                 exc,
@@ -954,45 +949,10 @@ class AttachableLayerServiceBase(ModuleLayerServiceBase):
         if canvas is None:
             return None
 
-        try:
-            search_radius = canvas.mapUnitsPerPixel() * float(radius_multiplier)
-        except (RuntimeError, TypeError, ValueError, OverflowError):  # canvas deleted, or the radius is not a number
-            search_radius = 0.0
-        if search_radius <= 0:
-            search_radius = 2.0
-
+        radius = search_radius(canvas, radius_multiplier)
         layer_point = cls._point_in_layer_crs(point, layer)
-        search_rect = QgsRectangle(
-            layer_point.x() - search_radius,
-            layer_point.y() - search_radius,
-            layer_point.x() + search_radius,
-            layer_point.y() + search_radius,
-        )
-
         try:
-            request = QgsFeatureRequest().setFilterRect(search_rect)
-            point_geometry = QgsGeometry.fromPointXY(layer_point)
-            closest_feature = None
-            closest_distance = float("inf")
-            for feature in layer.getFeatures(request):
-                geometry = feature.geometry()
-                if geometry is None or geometry.isEmpty():
-                    continue
-                if layer.geometryType() == QgsWkbTypes.GeometryType.PointGeometry:
-                    try:
-                        distance = geometry.distance(point_geometry)
-                    except TypeError:
-                        continue
-                    if distance <= search_radius and distance < closest_distance:
-                        closest_feature = feature
-                        closest_distance = distance
-                    continue
-                try:
-                    if geometry.contains(point_geometry) or geometry.intersects(point_geometry):
-                        return feature
-                except TypeError:
-                    continue
-            return closest_feature
+            return feature_under_point(layer, layer_point, radius)
         except Exception as exc:
             PythonFailLogger.log_exception(
                 exc,

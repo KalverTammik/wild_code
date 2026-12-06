@@ -1,7 +1,8 @@
 """The property summary card is filled from the feature picked on the map.
 
-PropertyUITools.update_property_display writes the cadastral fields into the card,
-hides a land-use row whose value is empty and then asks for the related records.
+PropertyUITools.update_property_display has the card fill itself (the same card the easement and
+project previews use), which hides a land-use row whose value is empty, and then asks for the
+related records.
 """
 from __future__ import annotations
 
@@ -9,7 +10,6 @@ import os
 import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -17,11 +17,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 if os.environ.get("QGIS_PREFIX_PATH"):
     sys.path.append(str(Path(os.environ["QGIS_PREFIX_PATH"]) / "python" / "plugins"))
 
-from qgis.PyQt.QtWidgets import QLabel, QWidget
+from qgis.PyQt.QtWidgets import QWidget
 from qgis.core import QgsApplication, QgsFeature, QgsVectorLayer
 
-from Kavitro_dev.modules.Property.widgets import property_ui_tools as tools_module
 from Kavitro_dev.modules.Property.widgets.property_ui_tools import PropertyUITools
+from Kavitro_dev.widgets import PropertySummaryCard as card_module
+from Kavitro_dev.widgets.PropertySummaryCard import PropertySummaryCard
 
 _APP = QgsApplication.instance() or QgsApplication([], False)
 if QgsApplication.instance() is _APP:
@@ -29,16 +30,12 @@ if QgsApplication.instance() is _APP:
 
 _FIELDS = ("tunnus", "l_aadress", "ay_nimi", "mk_nimi", "pindala", "siht1", "siht2", "siht3",
            "so_prts1", "so_prts2", "so_prts3", "registr", "muudet", "kinnistu")
-_LABELS = ("lbl_katastritunnus_value", "lbl_address_value", "lbl_area_value",
-           "lbl_siht1_label", "lbl_siht1_value", "lbl_siht2_label", "lbl_siht2_value",
-           "lbl_siht3_label", "lbl_siht3_value", "lbl_registr_value", "lbl_muudet_value",
-           "lbl_kinnistu_value")
 
 
 class _FakeUi(QWidget):
     def __init__(self) -> None:
         super().__init__()
-        self.property_summary_card = SimpleNamespace(**{name: QLabel(self) for name in _LABELS})
+        self.property_summary_card = PropertySummaryCard(self)
 
 
 def _layer_with_selected(values: dict) -> QgsVectorLayer:
@@ -104,20 +101,22 @@ class UpdatePropertyDisplayTest(unittest.TestCase):
     def test_without_selection_nothing_changes(self) -> None:
         layer = _layer_with_selected(_FULL)
         layer.removeSelection()
+        before = self.card.lbl_katastritunnus_value.text()
 
         self.tools.update_property_display(layer)
 
-        self.assertEqual(self.card.lbl_katastritunnus_value.text(), "")
+        self.assertEqual(self.card.lbl_katastritunnus_value.text(), before)
         self.load.assert_not_called()
 
     def test_a_display_error_is_logged_and_stops_before_loading(self) -> None:
         layer = _layer_with_selected(_FULL)
-        with patch.object(tools_module, "format_field", side_effect=RuntimeError("boom")), \
-                patch.object(tools_module, "PythonFailLogger") as logger:
+        with patch.object(card_module, "format_field", side_effect=RuntimeError("boom")), \
+                patch.object(card_module, "PythonFailLogger") as logger:
             self.tools.update_property_display(layer)
 
         logger.log_exception.assert_called_once()
-        self.assertEqual(logger.log_exception.call_args.kwargs["event"], "property_display_error")
+        self.assertEqual(logger.log_exception.call_args.kwargs["event"], "property_summary_card_set_feature_failed")
+        self.assertEqual(self.card.lbl_katastritunnus_value.text(), "—")  # emptied, not half filled
         self.load.assert_not_called()
 
 

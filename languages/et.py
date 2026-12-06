@@ -495,6 +495,16 @@ TRANSLATIONS = {
     TranslationKeys.DUE: "Tähtaeg",
     TranslationKeys.TOGGLE_PASSWORD: "Näita parooli",
     TranslationKeys.LOGIN_SUBTITLE: "Logi sisse oma Kavitro kontoga",
+    TranslationKeys.WORKS_MISSING_TASKS_TITLE: "Kavitros puuduvad tööd",
+    TranslationKeys.WORKS_MISSING_TASKS_MESSAGE: (
+        "Tööde kihil on objekte {count} töö kohta, mida Kavitro ei tagastanud (ID: {ids}). Töö võib olla "
+        "kustutatud, prügikastis või sulle nähtamatu.\n\nKas eemaldan need objektid tööde kihilt? "
+        "Kavitros ei muudeta midagi."
+    ),
+    TranslationKeys.WORKS_MISSING_TASKS_REMOVE: "Eemalda kihilt",
+    TranslationKeys.WORKS_MISSING_TASKS_KEEP: "Jäta alles",
+    TranslationKeys.WORKS_MISSING_TASKS_REMOVED: "Tööde kihilt eemaldati {count} objekti.",
+    TranslationKeys.WORKS_MISSING_TASKS_REMOVE_FAILED: "Objektide eemaldamine ebaõnnestus. {error}",
     TranslationKeys.LOGIN_LANGUAGE_TOOLTIP: "Sisselogimisakna keel. Pärast sisselogimist kehtib Kavitro konto keel.",
     TranslationKeys.NO_PROJECT_LOADED_TITLE: "Ühtegi projekti pole avatud",
     TranslationKeys.NO_PROJECT_LOADED_MESSAGE: "Kavitro plugnin nõuab QGIS projektifaili, et töötada. Palun ava või loo uus projekt.",

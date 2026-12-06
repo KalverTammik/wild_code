@@ -3,6 +3,7 @@ the name and the role under it, on one line: as many as fit, at least one; hover
 lists the rest as the same tiles."""
 from __future__ import annotations
 
+from ...ui.theme_palette import text_tones
 import zlib
 from dataclasses import replace
 from typing import Optional, Sequence
@@ -150,8 +151,7 @@ class ContactTiles(OverflowRow):
         return label
 
     def _style(self, dark: bool) -> str:
-        text = "#d4d4de" if dark else "#24292e"
-        muted = "#9aa4b2" if dark else "#6a737d"
+        text, muted = text_tones(dark)
         line = "rgba(150,150,160,0.35)" if dark else "rgba(60,80,100,0.18)"
         soft = "rgba(150,150,160,0.12)" if dark else "rgba(60,80,100,0.06)"
         return "\n".join([

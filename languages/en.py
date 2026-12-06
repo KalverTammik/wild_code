@@ -487,6 +487,16 @@ TRANSLATIONS = {
     TranslationKeys.CANCEL_BUTTON: "Cancel",
     TranslationKeys.TOGGLE_PASSWORD: "Show Password",
     TranslationKeys.LOGIN_SUBTITLE: "Sign in with your Kavitro account",
+    TranslationKeys.WORKS_MISSING_TASKS_TITLE: "Works missing in Kavitro",
+    TranslationKeys.WORKS_MISSING_TASKS_MESSAGE: (
+        "The works layer has features for {count} works that Kavitro did not return (ID: {ids}). The work "
+        "may be deleted, in the trash or not visible to you.\n\nRemove these features from the works layer? "
+        "Nothing is changed in Kavitro."
+    ),
+    TranslationKeys.WORKS_MISSING_TASKS_REMOVE: "Remove from layer",
+    TranslationKeys.WORKS_MISSING_TASKS_KEEP: "Keep",
+    TranslationKeys.WORKS_MISSING_TASKS_REMOVED: "{count} features were removed from the works layer.",
+    TranslationKeys.WORKS_MISSING_TASKS_REMOVE_FAILED: "Removing the features failed. {error}",
     TranslationKeys.LOGIN_LANGUAGE_TOOLTIP: "Language of the sign-in window. After sign-in the Kavitro account language applies.",
     TranslationKeys.LOGIN_USERNAME_REQUIRED: "Please enter your username.",
     TranslationKeys.LOGIN_PASSWORD_REQUIRED: "Please enter your password.",

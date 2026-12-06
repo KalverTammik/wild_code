@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from typing import Iterable, Optional
+from ...widgets.property_link_flow import (
+    labels_for_features, labels_from_layer, link_success_text, property_label, start_property_selection,
+)
+from typing import Optional
 
 from qgis.PyQt.QtCore import QTimer
 from qgis.PyQt.QtWidgets import QCheckBox, QDialog, QDoubleSpinBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
@@ -9,7 +12,6 @@ from qgis.core import QgsProject, QgsVectorLayer
 from qgis.utils import iface
 
 from ...constants.button_props import ButtonVariant
-from ...constants.cadastral_fields import Katastriyksus
 from ...constants.file_paths import QssPaths
 from ...engines.LayerCreationEngine import MailablGroupFolders
 from ...languages.language_manager import LanguageManager
@@ -19,7 +21,7 @@ from ...python.api_actions import APIModuleActions
 from ...python.responses import DataDisplayExtractors
 from ...ui.window_state.dialog_helpers import DialogHelpers
 from ...utils.MapTools.item_selector_tools import PropertiesSelectors
-from ...utils.MapTools.MapHelpers import ActiveLayersHelper, MapHelpers
+from ...utils.MapTools.MapHelpers import ActiveLayersHelper
 from ...utils.MapTools.MapSelectionOrchestrator import MapSelectionOrchestrator
 from ...utils.layers import LayerProcessingService, MemoryLayerResultService
 from ...utils.layers.field_value_problems import show_saved
@@ -469,46 +471,10 @@ class ProjectPreviewDialog(QDialog):
         )
 
     def _existing_property_display(self, main_layer: Optional[QgsVectorLayer]) -> dict[str, str]:
-        existing_display: dict[str, str] = {}
-        if not self._connected_property_numbers:
-            return existing_display
-        if main_layer is None:
-            for number in self._connected_property_numbers:
-                existing_display[number] = number
-            return existing_display
-
-        existing_features = MapHelpers.find_features_by_fields_and_values(
-            main_layer,
-            Katastriyksus.tunnus,
-            list(self._connected_property_numbers),
-        )
-        for feature in existing_features or []:
-            try:
-                number = str(feature[Katastriyksus.tunnus] or "").strip()
-            except KeyError:
-                number = ""
-            if number:
-                existing_display[number] = self._format_property_label(number, feature)
-
-        for number in self._connected_property_numbers:
-            existing_display.setdefault(number, self._format_property_label(number))
-        return existing_display
+        return labels_from_layer(self._connected_property_numbers or [], main_layer)
 
     def _format_property_label(self, number: str, feature=None) -> str:
-        if feature is not None:
-            for field_name in (
-                Katastriyksus.l_aadress,
-                Katastriyksus.ay_nimi,
-                Katastriyksus.ov_nimi,
-                Katastriyksus.mk_nimi,
-            ):
-                try:
-                    value = feature[field_name]
-                except KeyError:
-                    value = None
-                if value:
-                    return f"{value} - {number}"
-        return str(number or "").strip()
+        return property_label(number, feature)
 
     def _persist_property_links(
         self, selected_numbers: list[str], remove_ids: tuple[str, ...] = ()
@@ -537,16 +503,7 @@ class ProjectPreviewDialog(QDialog):
 
     def _open_property_link_review_dialog(self, selected_numbers: list[str], selected_features: list, main_layer: QgsVectorLayer) -> None:
         existing_display = self._existing_property_display(main_layer)
-        selected_display: dict[str, str] = {}
-        for feature in selected_features or []:
-            try:
-                number = str(feature[Katastriyksus.tunnus] or "").strip()
-            except KeyError:
-                number = ""
-            if number:
-                selected_display[number] = self._format_property_label(number, feature)
-        for number in selected_numbers:
-            selected_display.setdefault(number, self._format_property_label(number))
+        selected_display = labels_for_features(selected_numbers, selected_features)
 
         linked_ids = self._linked_property_ids()
         dialog = PropertyLinkReviewDialog(existing_display, selected_display, self._lang, allow_removal=bool(linked_ids))
@@ -592,35 +549,12 @@ class ProjectPreviewDialog(QDialog):
         linked_before = set(self._connected_property_numbers or [])
         self._connected_property_numbers = list(refreshed)
         missing = (response or {}).get("missing") if isinstance(response, dict) else []
-        added = len([number for number in refreshed if number not in linked_before])
-        already = len([number for number in set(selected_numbers) if number in linked_before])
-        preview_text = ", ".join(self._connected_property_numbers[:5])
-        if len(self._connected_property_numbers) > 5:
-            preview_text += self._lang.translate(TranslationKeys.MORE_COUNT_SUFFIX).format(
-                count=len(self._connected_property_numbers) - 5,
-            )
-        extra_note = "\n\n" + self._lang.translate(TranslationKeys.LINK_PROPERTIES_ADDED_NOTE).format(
-            added=added, already=already)
-        if remove_numbers:
-            extra_note += "\n\n" + self._lang.translate(TranslationKeys.LINK_REMOVED_NOTE).format(
-                removed=len(remove_numbers))
-        if missing:
-            missing_preview = ", ".join(missing[:5])
-            extra_note += "\n\n" + self._lang.translate(TranslationKeys.LINK_PROPERTIES_MISSING_NOTE).format(
-                missing=missing_preview,
-            )
-            if len(missing) > 5:
-                extra_note += self._lang.translate(TranslationKeys.MORE_COUNT_SUFFIX).format(
-                    count=len(missing) - 5,
-                )
-
         ModernMessageDialog.show_info(
             self._lang.translate(TranslationKeys.SUCCESS),
-            self._lang.translate(TranslationKeys.LINK_PROPERTIES_SUCCESS).format(
-                pid=self._item_id,
-                count=len(self._connected_property_numbers),
-                preview=preview_text,
-                extra=extra_note,
+            link_success_text(
+                self._lang, item_id=self._item_id, refreshed=self._connected_property_numbers,
+                linked_before=linked_before, selected=selected_numbers, removed=len(remove_numbers),
+                missing=missing,
             ),
         )
         self._finish_property_selection()
@@ -647,48 +581,18 @@ class ProjectPreviewDialog(QDialog):
             self._finish_property_selection()
 
         self._property_selection_orchestrator = MapSelectionOrchestrator(parent=self)
-
-        def _on_selected(_layer, features: Iterable) -> None:
-            self._exit_property_selection_mode()
-            selected_features = list(features or [])
-            selected_numbers: list[str] = []
-            for feature in selected_features:
-                try:
-                    number = str(feature[Katastriyksus.tunnus] or "").strip()
-                except KeyError:
-                    number = ""
-                if number:
-                    selected_numbers.append(number)
-
-            if not selected_numbers:
-                ModernMessageDialog.show_warning(
-                    self._lang.translate(TranslationKeys.ERROR),
-                    self._lang.translate(TranslationKeys.MAP_SELECTION_NONE),
-                )
-                self._finish_property_selection()
-                return
-
-            self._open_property_link_review_dialog(selected_numbers, selected_features, main_layer)
-
-        started = self._property_selection_orchestrator.start_selection_for_layer(
+        start_property_selection(
+            self._property_selection_orchestrator,
             main_layer,
-            on_selected=_on_selected,
-            selection_tool="rectangle",
-            restore_pan=True,
-            min_selected=1,
-            max_selected=None,
-            clear_filter=False,
-            keep_existing_selection=bool(self._connected_property_numbers),
+            self._lang,
+            on_numbers=lambda numbers, features: self._open_property_link_review_dialog(numbers, features, main_layer),
+            keep_existing=bool(self._connected_property_numbers),
             before_start=self._enter_property_selection_mode,
             on_abandoned=self._abandon_property_selection,
+            on_done=self._exit_property_selection_mode,
+            on_empty=self._finish_property_selection,
+            on_not_started=self._abandon_property_selection,
         )
-        if not started:
-            self._exit_property_selection_mode()
-            self._finish_property_selection()
-            ModernMessageDialog.show_warning(
-                self._lang.translate(TranslationKeys.ERROR),
-                self._lang.translate(TranslationKeys.MAP_SELECTION_START_FAILED),
-            )
 
     def _abandon_property_selection(self) -> None:
         """Escape, right-click or another map tool ended the selection: bring the dialog back."""

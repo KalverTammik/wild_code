@@ -1,4 +1,7 @@
-from typing import Optional, Iterable
+from ..property_link_flow import (
+    labels_for_features, labels_from_layer, link_success_text, missing_note, preview, start_property_selection,
+)
+from typing import Optional
 
 from qgis.PyQt.QtCore import QSize
 from qgis.PyQt.QtWidgets import QAction, QMenu, QPushButton, QDialog
@@ -25,7 +28,7 @@ from ...ui.map_tools.geometry_edit_controller import GeometryEditController
 from ...utils.MapTools.MapSelectionOrchestrator import MapSelectionOrchestrator
 from ...constants.cadastral_fields import Katastriyksus
 from ...constants.layer_constants import GEOSPATIAL_PROJECT_LAYER_NAME
-from ...utils.MapTools.MapHelpers import ActiveLayersHelper, MapHelpers
+from ...utils.MapTools.MapHelpers import ActiveLayersHelper
 from ...Logs.python_fail_logger import PythonFailLogger
 from ...utils.api_error_handling import user_message
 from ...ui.window_state.dialog_helpers import DialogHelpers
@@ -360,39 +363,7 @@ class MoreActionsButton(CardActionButton):
                 APIModuleActions.get_module_item_connected_properties(module, object_id) or []
             )
 
-        def _format_label(number: str, feature=None) -> str:
-            if feature is not None:
-                for fld in (
-                    Katastriyksus.l_aadress,
-                    Katastriyksus.ay_nimi,
-                    Katastriyksus.ov_nimi,
-                    Katastriyksus.mk_nimi,
-                ):
-                    try:
-                        val = feature[fld]
-                        if val:
-                            return f"{val} — {number}"
-                    except KeyError:  # the layer has no such field
-                        continue
-            return number
-
-        existing_display = {}
-        if existing_numbers and main_layer is not None:
-            existing_feats = MapHelpers.find_features_by_fields_and_values(
-                main_layer, Katastriyksus.tunnus, list(existing_numbers)
-            )
-            for feat in existing_feats:
-                try:
-                    num = feat[Katastriyksus.tunnus]
-                except KeyError:  # the layer has no such field
-                    num = None
-                if num and num in existing_numbers:
-                    existing_display[num] = _format_label(num, feat)
-            for num in existing_numbers:
-                existing_display.setdefault(num, _format_label(num))
-        else:
-            for num in existing_numbers:
-                existing_display[num] = _format_label(num)
+        existing_display = labels_from_layer(existing_numbers, main_layer)
 
         # If backend already has connections, show them on map to give context before linking.
         if existing_numbers:
@@ -406,14 +377,6 @@ class MoreActionsButton(CardActionButton):
                 if main_layer is not None:
                     main_layer.blockSignals(signals_were_blocked)
 
-        def _missing_note(missing: list[str]) -> str:
-            note = lang_manager.translate(TranslationKeys.LINK_PROPERTIES_MISSING_NOTE).format(
-                missing=", ".join(missing[:5])
-            )
-            if len(missing) > 5:
-                note += lang_manager.translate(TranslationKeys.MORE_COUNT_SUFFIX).format(count=len(missing) - 5)
-            return note
-
         def _persist_links(selected_numbers: list[str], remove_ids: Optional[list[str]] = None):
             """Link the selection and remove `remove_ids`; a failure is (False, [], {"error": text, "missing": [...]})."""
             missing: list[str] = []
@@ -422,7 +385,7 @@ class MoreActionsButton(CardActionButton):
                 property_ids, missing = APIModuleActions.resolve_property_ids_by_cadastral(selected_numbers)
                 if not property_ids and not remove_ids:
                     # No request failed: none of the selected numbers exist in Kavitro.
-                    return False, [], {"error": _missing_note(missing), "missing": missing}
+                    return False, [], {"error": missing_note(missing, lang_manager), "missing": missing}
                 if remove_ids:
                     # One request for both; success only once Kavitro no longer links the removed ones.
                     APIModuleActions.update_property_links(
@@ -450,17 +413,7 @@ class MoreActionsButton(CardActionButton):
 
 
         def _open_review_dialog(selected_numbers: list[str], selected_feats: list = None):
-            selected_display = {}
-            if selected_feats:
-                for feat in selected_feats:
-                    try:
-                        num = feat[Katastriyksus.tunnus]
-                    except KeyError:  # the layer has no such field
-                        num = None
-                    if num:
-                        selected_display[num] = _format_label(num, feat)
-            for num in selected_numbers:
-                selected_display.setdefault(num, _format_label(num))
+            selected_display = labels_for_features(selected_numbers, selected_feats)
 
             dialog = PropertyLinkReviewDialog(existing_display, selected_display, lang_manager,
                                               allow_removal=bool(existing_ids))
@@ -484,31 +437,15 @@ class MoreActionsButton(CardActionButton):
                     [existing_ids[number] for number in remove_numbers],
                 )
                 if ok:
-                    # The total alone read like the number just added.
-                    added = len([number for number in refreshed if number not in linked_before])
-                    already = len([number for number in set(selected_numbers) if number in linked_before])
+                    missing = (resp or {}).get("missing") if isinstance(resp, dict) else []
                     existing_numbers.clear()
                     existing_numbers.update(refreshed)
-                    summary = ", ".join(refreshed[:5])
-                    if len(refreshed) > 5:
-                        summary += lang_manager.translate(TranslationKeys.MORE_COUNT_SUFFIX).format(
-                            count=len(refreshed) - 5
-                        )
-                    missing = (resp or {}).get("missing") if isinstance(resp, dict) else []
-                    extra_note = "\n\n" + lang_manager.translate(TranslationKeys.LINK_PROPERTIES_ADDED_NOTE).format(
-                        added=added, already=already)
-                    if remove_numbers:
-                        extra_note += "\n\n" + lang_manager.translate(TranslationKeys.LINK_REMOVED_NOTE).format(
-                            removed=len(remove_numbers))
-                    if missing:
-                        extra_note += "\n\n" + _missing_note(missing)
                     ModernMessageDialog.show_info(
                         lang_manager.translate(TranslationKeys.SUCCESS),
-                        lang_manager.translate(TranslationKeys.LINK_PROPERTIES_SUCCESS).format(
-                            pid=object_id,
-                            count=len(refreshed),
-                            preview=summary,
-                            extra=extra_note,
+                        link_success_text(
+                            lang_manager, item_id=object_id, refreshed=list(refreshed),
+                            linked_before=linked_before, selected=selected_numbers,
+                            removed=len(remove_numbers), missing=missing,
                         ),
                     )
                     if callable(self._on_properties_linked):
@@ -521,11 +458,7 @@ class MoreActionsButton(CardActionButton):
                                 event="module_action_properties_linked_callback_failed",
                             )
                 else:
-                    summary = ", ".join(selected_numbers[:5])
-                    if len(selected_numbers) > 5:
-                        summary += lang_manager.translate(TranslationKeys.MORE_COUNT_SUFFIX).format(
-                            count=len(selected_numbers) - 5
-                        )
+                    summary = preview(selected_numbers, lang_manager)
                     ModernMessageDialog.show_warning(
                         lang_manager.translate(TranslationKeys.ERROR),
                         lang_manager.translate(TranslationKeys.LINK_PROPERTIES_ERROR).format(
@@ -545,54 +478,22 @@ class MoreActionsButton(CardActionButton):
         orchestrator = MapSelectionOrchestrator(parent=self)
         self._map_selection_orchestrator = orchestrator
 
-        def _on_selected(_layer, features: Iterable):
-            # Selection finished; bring the plugin window back before dialogs
-            self._restore_parent_window()
-
-            cadastral_numbers = []
-            for f in features or []:
-                try:
-                    tunnus = f[Katastriyksus.tunnus]
-                    if tunnus:
-                        cadastral_numbers.append(str(tunnus))
-                except KeyError:  # the layer has no such field
-                    continue
-
-            if not cadastral_numbers:
-                ModernMessageDialog.show_warning(
-                    lang_manager.translate(TranslationKeys.ERROR),
-                    lang_manager.translate(TranslationKeys.MAP_SELECTION_NONE),
-                )
-                return
-
-            summary = ", ".join(cadastral_numbers[:5])
-            if len(cadastral_numbers) > 5:
-                summary += lang_manager.translate(TranslationKeys.MORE_COUNT_SUFFIX).format(
-                    count=len(cadastral_numbers) - 5
-                )
-
-            _open_review_dialog(cadastral_numbers, features)
+        def _not_started() -> None:
+            self._map_selection_orchestrator = None
+            self._exit_map_selection_mode()
 
         def _start_selection():
-            started = orchestrator.start_selection_for_layer(
+            start_property_selection(
+                orchestrator,
                 main_layer,
-                on_selected=_on_selected,
-                selection_tool="rectangle",
-                restore_pan=True,
-                min_selected=1,
-                max_selected=None,
-                clear_filter=False,
-                keep_existing_selection=bool(existing_numbers),
+                lang_manager,
+                on_numbers=_open_review_dialog,
+                keep_existing=bool(existing_numbers),
                 before_start=self._enter_map_selection_mode,
                 on_abandoned=self._restore_parent_window,
+                on_done=self._restore_parent_window,  # the plugin window back before the review
+                on_not_started=_not_started,
             )
-            if not started:
-                ModernMessageDialog.show_warning(
-                    lang_manager.translate(TranslationKeys.ERROR),
-                    lang_manager.translate(TranslationKeys.MAP_SELECTION_START_FAILED),
-                )
-                self._map_selection_orchestrator = None
-                self._exit_map_selection_mode()
 
         _start_selection()
 

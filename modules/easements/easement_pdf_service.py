@@ -175,8 +175,8 @@ class EasementPdfService:
         try:
             map_item.setKeepLayerSet(True)
             map_item.setLayers(layers)
-        except (AttributeError, TypeError):
-            pass
+        except (AttributeError, TypeError) as exc:
+            cls._log_layout_step("map_layers", exc)
 
         extent = cls._combined_extent(final_layer=final_layer, property_layer=property_layer)
         if extent is not None:
@@ -185,35 +185,29 @@ class EasementPdfService:
             except (AttributeError, RuntimeError):
                 try:
                     map_item.setExtent(extent)
-                except (AttributeError, TypeError):
-                    pass
+                except (AttributeError, TypeError) as exc:
+                    cls._log_layout_step("map_extent", exc)
 
         try:
             map_item.refresh()
-        except (AttributeError, TypeError):
-            pass
+        except (AttributeError, TypeError) as exc:
+            cls._log_layout_step("map_refresh", exc)
 
     @classmethod
     def _configure_legend(cls, layout: QgsPrintLayout, map_item: QgsLayoutItemMap) -> None:
         for item in layout.items():
             if not isinstance(item, QgsLayoutItemLegend):
                 continue
-            try:
-                item.setLinkedMap(map_item)
-            except (AttributeError, TypeError):
-                pass
-            try:
-                item.setAutoUpdateModel(True)
-            except (AttributeError, TypeError):
-                pass
-            try:
-                item.updateLegend()
-            except (AttributeError, TypeError):
-                pass
-            try:
-                item.refresh()
-            except (AttributeError, TypeError):
-                pass
+            for step, call in (
+                ("legend_map", lambda: item.setLinkedMap(map_item)),
+                ("legend_auto_update", lambda: item.setAutoUpdateModel(True)),
+                ("legend_update", item.updateLegend),
+                ("legend_refresh", item.refresh),
+            ):
+                try:
+                    call()
+                except (AttributeError, TypeError) as exc:
+                    cls._log_layout_step(step, exc)
 
     @classmethod
     def _set_label_text(cls, layout: QgsPrintLayout, item_id: str, text: str) -> None:
@@ -223,8 +217,14 @@ class EasementPdfService:
         try:
             item.setText(str(text or ""))
             item.refresh()
-        except (AttributeError, TypeError):
-            pass
+        except (AttributeError, TypeError) as exc:
+            cls._log_layout_step(f"label_{item_id}", exc)
+
+    @staticmethod
+    def _log_layout_step(step: str, exc: Exception) -> None:
+        """A layout step that failed: the PDF is still made, but may lack this part, so it is logged."""
+        PythonFailLogger.log_exception(exc, module="easement", event="easement_pdf_layout_step_failed",
+                                       extra={"step": step})
 
     @classmethod
     def _map_layers(cls, *, final_layer, property_layer=None) -> list:

@@ -13,6 +13,7 @@ from ...constants.module_names import Module
 from .works_create_controller import WorksCreateController
 from .works_sync_service import WorksSyncService
 from ...ui.messages_helper import ModernMessageDialog
+from ...Logs.python_fail_logger import PythonFailLogger
 
 
 class WorksModule(TaskModuleBaseUI):
@@ -32,6 +33,7 @@ class WorksModule(TaskModuleBaseUI):
         self._create_controller = WorksCreateController()
         self._sync_service = WorksSyncService(parent=self)
         self._sync_service.geometry_sync_failed.connect(self._on_geometry_sync_failed)
+        self._sync_service.missing_tasks_found.connect(self._on_missing_tasks_found)
         self._create_on_map_button = QPushButton(
             self.lang_manager.translate(TranslationKeys.WORKS_CREATE_ON_MAP_BUTTON)
         )
@@ -47,6 +49,33 @@ class WorksModule(TaskModuleBaseUI):
 
     def _on_geometry_sync_failed(self, message: str) -> None:
         ModernMessageDialog.show_warning(self.lang_manager.translate(TranslationKeys.WARNING), message)
+
+    def _on_missing_tasks_found(self, task_ids: list) -> None:
+        """Works on the layer that Kavitro no longer returns: offer to remove them, never without a yes."""
+        lang = self.lang_manager
+        remove = lang.translate(TranslationKeys.WORKS_MISSING_TASKS_REMOVE)
+        shown_ids = ", ".join(str(task_id) for task_id in task_ids[:10]) + (" …" if len(task_ids) > 10 else "")
+        try:
+            confirmed = ModernMessageDialog.ask_yes_no(
+                lang.translate(TranslationKeys.WORKS_MISSING_TASKS_TITLE),
+                lang.translate(TranslationKeys.WORKS_MISSING_TASKS_MESSAGE).format(count=len(task_ids), ids=shown_ids),
+                yes_label=remove,
+                no_label=lang.translate(TranslationKeys.WORKS_MISSING_TASKS_KEEP),
+                default=lang.translate(TranslationKeys.WORKS_MISSING_TASKS_KEEP),
+            )
+            if not confirmed:
+                return
+            ok, count, error = self._sync_service.remove_missing_task_features([str(i) for i in task_ids])
+            if ok:
+                ModernMessageDialog.show_info(
+                    lang.translate(TranslationKeys.WORKS_MISSING_TASKS_TITLE),
+                    lang.translate(TranslationKeys.WORKS_MISSING_TASKS_REMOVED).format(count=count))
+            else:
+                ModernMessageDialog.show_warning(
+                    lang.translate(TranslationKeys.WARNING),
+                    lang.translate(TranslationKeys.WORKS_MISSING_TASKS_REMOVE_FAILED).format(error=error or ""))
+        except Exception as exc:  # signal slot: a bug here must not abort QGIS
+            PythonFailLogger.log_exception(exc, module=Module.WORKS.value, event="works_missing_tasks_dialog_failed")
 
     def start_create_on_map(self) -> None:
         self._start_create_on_map()

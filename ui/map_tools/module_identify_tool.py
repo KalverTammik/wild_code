@@ -4,15 +4,9 @@ from typing import Optional
 
 from qgis.PyQt.QtCore import Qt
 from qgis.core import (
-    QgsCoordinateTransform,
     QgsFeature,
-    QgsFeatureRequest,
-    QgsGeometry,
     QgsPointXY,
-    QgsProject,
-    QgsRectangle,
     QgsVectorLayer,
-    QgsWkbTypes,
 )
 from qgis.utils import iface
 
@@ -26,6 +20,7 @@ from ..messages_helper import ModernMessageDialog
 from ..module_switch_helper import ModuleSwitchHelper
 from ...constants.module_names import Module
 from ...utils.MapTools.canvas_click_tool import SingleClickMapTool
+from ...utils.layers.map_point_lookup import canvas_point_in_layer_crs, feature_under_point, search_radius
 from ...utils.MapTools.MapHelpers import MapHelpers
 from ...utils.MapTools.module_item_focus_service import ModuleItemFocusService
 
@@ -254,12 +249,7 @@ class ModuleIdentifyToolController:
             canvas = iface.mapCanvas() if iface is not None else None
             if canvas is None:
                 return point
-            source_crs = canvas.mapSettings().destinationCrs()
-            target_crs = layer.crs()
-            if source_crs == target_crs:
-                return point
-            transformer = QgsCoordinateTransform(source_crs, target_crs, QgsProject.instance())
-            return transformer.transform(point)
+            return canvas_point_in_layer_crs(canvas, point, layer)
         except Exception as exc:
             # The click is then searched for in the wrong CRS, so a miss or a wrong feature has a trace.
             PythonFailLogger.log_exception(exc, module="map", event="module_identify_point_transform_failed")
@@ -270,46 +260,10 @@ class ModuleIdentifyToolController:
         if canvas is None:
             return None
 
-        try:
-            search_radius = max(canvas.mapUnitsPerPixel() * 5.0, 1.0)
-        except (RuntimeError, TypeError):  # canvas deleted, or no usable scale
-            search_radius = 2.0
-
+        radius = search_radius(canvas, 5.0, minimum=1.0)
         layer_point = self._point_in_layer_crs(point, layer)
-        search_rect = QgsRectangle(
-            layer_point.x() - search_radius,
-            layer_point.y() - search_radius,
-            layer_point.x() + search_radius,
-            layer_point.y() + search_radius,
-        )
-
         try:
-            request = QgsFeatureRequest().setFilterRect(search_rect)
-            point_geometry = QgsGeometry.fromPointXY(layer_point)
-            is_point_layer = layer.geometryType() == QgsWkbTypes.GeometryType.PointGeometry
-            closest_feature = None
-            closest_distance = float("inf")
-
-            for feature in layer.getFeatures(request):
-                geometry = feature.geometry()
-                if geometry is None or geometry.isEmpty():
-                    continue
-                if is_point_layer:
-                    try:
-                        distance = geometry.distance(point_geometry)
-                    except TypeError:
-                        continue
-                    if distance <= search_radius and distance < closest_distance:
-                        closest_feature = feature
-                        closest_distance = distance
-                    continue
-
-                try:
-                    if geometry.contains(point_geometry) or geometry.intersects(point_geometry):
-                        return feature
-                except TypeError:
-                    continue
-            return closest_feature
+            return feature_under_point(layer, layer_point, radius)
         except Exception as exc:
             PythonFailLogger.log_exception(exc, module=self._module_key or "map", event="module_identify_feature_at_point_failed")
             return None

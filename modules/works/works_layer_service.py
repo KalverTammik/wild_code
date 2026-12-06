@@ -36,6 +36,7 @@ from ...constants.cadastral_fields import Katastriyksus
 from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
 from ...utils.MapTools.MapHelpers import ActiveLayersHelper, MapHelpers
+from ...utils.layers.map_point_lookup import feature_under_point, search_radius
 from ...utils.layers.module_layer_service_base import FieldValueProblem, LayerEditTexts, ModuleLayerServiceBase
 from ...utils.layers.field_types import field_type_label
 from ...utils.geometry_payload import GeometryPayloadService
@@ -223,12 +224,7 @@ class WorksLayerService(ModuleLayerServiceBase):
 
     @staticmethod
     def status_id_from_task(task: Optional[dict]) -> Optional[int]:
-        if not isinstance(task, dict):
-            return None
-        status_payload = task.get("status") or {}
-        if not isinstance(status_payload, dict):
-            return None
-        return WorksLayerService.coerce_optional_int(status_payload.get("id"))
+        return WorksLayerService._nested_id(task, "status")
 
     @staticmethod
     def normalize_backend_color(value: object, *, fallback: str = "") -> str:
@@ -258,12 +254,17 @@ class WorksLayerService(ModuleLayerServiceBase):
 
     @staticmethod
     def type_id_from_task(task: Optional[dict]) -> Optional[int]:
+        return WorksLayerService._nested_id(task, "type")
+
+    @staticmethod
+    def _nested_id(task: Optional[dict], key: str) -> Optional[int]:
+        """The id of task[key] (status, type) as a number, None when the task has none."""
         if not isinstance(task, dict):
             return None
-        type_payload = task.get("type") or {}
-        if not isinstance(type_payload, dict):
+        payload = task.get(key) or {}
+        if not isinstance(payload, dict):
             return None
-        return WorksLayerService.coerce_optional_int(type_payload.get("id"))
+        return WorksLayerService.coerce_optional_int(payload.get("id"))
 
     @staticmethod
     def status_type_from_task(task: Optional[dict]) -> str:
@@ -334,26 +335,12 @@ class WorksLayerService(ModuleLayerServiceBase):
         if canvas is None:
             return None
 
-        try:
-            search_radius = canvas.mapUnitsPerPixel() * float(radius_multiplier)
-        except (RuntimeError, TypeError, ValueError, OverflowError):  # canvas deleted, or the radius is not a number
-            search_radius = 0.0
-
-        if search_radius <= 0:
-            search_radius = 2.0
-
+        radius = search_radius(canvas, radius_multiplier)
         layer_point = WorksLayerService._point_in_layer_crs(point, property_layer)
-
-        search_rect = QgsRectangle(
-            layer_point.x() - search_radius,
-            layer_point.y() - search_radius,
-            layer_point.x() + search_radius,
-            layer_point.y() + search_radius,
-        )
-        request = QgsFeatureRequest().setFilterRect(search_rect)
-
         try:
-            return next(property_layer.getFeatures(request), None)
+            # The property the point is on, not the first whose bounding box is near: a neighbour's
+            # box often covers the point, and the work was linked to the wrong property.
+            return feature_under_point(property_layer, layer_point, radius)
         except Exception as exc:
             PythonFailLogger.log_exception(
                 exc,

@@ -15,6 +15,7 @@ if os.environ.get("QGIS_PREFIX_PATH"):
 
 from qgis.core import QgsPointXY, QgsVectorLayer, QgsWkbTypes
 
+from Kavitro_dev.utils.layers import map_point_lookup as lookup_module
 from Kavitro_dev.languages.language_manager import LanguageManager
 from Kavitro_dev.languages.translation_keys import TranslationKeys
 from Kavitro_dev.modules.asbuilt.asbuilt_layer_service import AsBuiltLayerService
@@ -154,9 +155,8 @@ class PointInLayerCrsTest(unittest.TestCase):
             interface.mapCanvas.return_value.mapSettings.return_value.destinationCrs.return_value = source
         elif interface == "none":
             interface = None
-        with patch.object(home, "iface", interface), patch.object(home, "QgsCoordinateTransform") as transform, patch.object(
-            home, "QgsProject"
-        ) as project, patch.object(home, "PythonFailLogger") as logger:
+        # The transform itself is shared (utils/layers/map_point_lookup.py); the canvas and the log are the service's.
+        with patch.object(home, "iface", interface), patch.object(lookup_module, "QgsCoordinateTransform") as transform,                 patch.object(lookup_module, "QgsProject") as project, patch.object(home, "PythonFailLogger") as logger:
             transform.return_value.transform.side_effect = error
             if error is None:
                 transform.return_value.transform.side_effect = None

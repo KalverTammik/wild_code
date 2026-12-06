@@ -1,7 +1,7 @@
 import os
 from typing import Optional
 
-from qgis.PyQt.QtCore import QCoreApplication
+from qgis.PyQt.QtCore import QCoreApplication, QEventLoop, QThread
 
 from ....python.api_client import APIClient
 from ....python.api_rate_limit import ApiRateLimitError, RequestCancelled
@@ -29,6 +29,13 @@ def _archive_error(key: str, *, tunnus: str = "", details: str = "") -> str:
     return LanguageManager().translate(key).format(
         tunnus=tunnus, details=f" {details}" if details else "")
 
+
+
+def _paint_if_gui_thread() -> None:
+    """Let a window repaint between requests without taking the user's clicks; nothing on a worker."""
+    app = QCoreApplication.instance()
+    if app is not None and QThread.currentThread() is app.thread():
+        QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
 
 class MainAddPropertiesFlow:
     """
@@ -672,7 +679,7 @@ class BackendPropertyVerifier:
             client = APIClient()
             nodes: list[dict] = []
             while True:
-                QCoreApplication.processEvents()
+                _paint_if_gui_thread()
                 payload = client.send_query(query, variables=variables)
                 props = (payload or {}).get("properties") or {}
                 page_info = props.get("pageInfo") or {}

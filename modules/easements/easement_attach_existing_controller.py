@@ -10,11 +10,9 @@ from ...utils.layers.module_layer_service_base import FieldValueProblem
 from ...ui.messages_helper import ModernMessageDialog
 from ...ui.map_tools.module_feature_controllers import (
     FeatureLinkResult,
-    ModuleFeatureAttachMessages,
-    ModuleFeatureDrawMessages,
-    ModuleFeatureEditMessages,
     ModuleFeatureWorkflow,
     ModuleFeatureWorkflowConfig,
+    feature_workflow_messages,
 )
 from .easement_geometry_form_dialog import EasementGeometryFormDialog
 from .easement_layer_service import EasementLayerService
@@ -59,38 +57,19 @@ class EasementAttachExistingController:
                 item_id=str((current_item or {}).get("id") or "").strip(),
                 item_number=str((current_item or {}).get("number") or "").strip(),
             ),
-            attach_messages=ModuleFeatureAttachMessages(
-                start_failed=self._lang.translate(TranslationKeys.EASEMENT_ATTACH_EXISTING_START_FAILED),
-                feature_not_found=self._lang.translate(TranslationKeys.EASEMENT_ATTACH_EXISTING_FEATURE_NOT_FOUND),
-                save_failed_template=self._lang.translate(TranslationKeys.EASEMENT_ATTACH_EXISTING_SAVE_FAILED).format(
-                    item_id="{item_id}",
-                    error="{error}",
-                ),
-                success=self._lang.translate(TranslationKeys.EASEMENT_ATTACH_EXISTING_SUCCESS).format(item_id="{item_id}"),
-                title_error=self._lang.translate(TranslationKeys.ERROR),
-                title_warning=self._lang.translate(TranslationKeys.WARNING),
-                title_success=self._lang.translate(TranslationKeys.SUCCESS),
-            ),
-            draw_messages=ModuleFeatureDrawMessages(
-                start_failed=self._lang.translate(TranslationKeys.EASEMENT_DRAW_NEW_START_FAILED),
-                layer_save_failed_template=self._lang.translate(TranslationKeys.EASEMENT_DRAW_NEW_LAYER_SAVE_FAILED).format(
-                    item_id="{item_id}",
-                    error="{error}",
-                ),
-                sync_failed_template=self._lang.translate(TranslationKeys.EASEMENT_DRAW_NEW_SAVE_FAILED).format(
-                    item_id="{item_id}",
-                    error="{error}",
-                ),
-                success=self._lang.translate(TranslationKeys.EASEMENT_DRAW_NEW_SUCCESS).format(item_id="{item_id}"),
-                title_error=self._lang.translate(TranslationKeys.ERROR),
-                title_success=self._lang.translate(TranslationKeys.SUCCESS),
-            ),
-            edit_messages=ModuleFeatureEditMessages(
-                not_found=self._lang.translate(TranslationKeys.EASEMENT_EDIT_GEOMETRY_NOT_FOUND).format(item_id="{item_id}"),
-                start_failed=self._lang.translate(TranslationKeys.EASEMENT_EDIT_GEOMETRY_START_FAILED),
-                ready=self._lang.translate(TranslationKeys.EASEMENT_EDIT_GEOMETRY_READY).format(item_id="{item_id}"),
-                title_error=self._lang.translate(TranslationKeys.ERROR),
-                title_success=self._lang.translate(TranslationKeys.SUCCESS),
+            **feature_workflow_messages(
+                self._lang,
+                draw_start_failed=TranslationKeys.EASEMENT_DRAW_NEW_START_FAILED,
+                draw_save_failed=TranslationKeys.EASEMENT_DRAW_NEW_SAVE_FAILED,
+                draw_layer_save_failed=TranslationKeys.EASEMENT_DRAW_NEW_LAYER_SAVE_FAILED,
+                draw_success=TranslationKeys.EASEMENT_DRAW_NEW_SUCCESS,
+                attach_start_failed=TranslationKeys.EASEMENT_ATTACH_EXISTING_START_FAILED,
+                attach_not_found=TranslationKeys.EASEMENT_ATTACH_EXISTING_FEATURE_NOT_FOUND,
+                attach_save_failed=TranslationKeys.EASEMENT_ATTACH_EXISTING_SAVE_FAILED,
+                attach_success=TranslationKeys.EASEMENT_ATTACH_EXISTING_SUCCESS,
+                edit_not_found=TranslationKeys.EASEMENT_EDIT_GEOMETRY_NOT_FOUND,
+                edit_start_failed=TranslationKeys.EASEMENT_EDIT_GEOMETRY_START_FAILED,
+                edit_ready=TranslationKeys.EASEMENT_EDIT_GEOMETRY_READY,
             ),
             before_attach=self._handle_attach_conflict,
         )

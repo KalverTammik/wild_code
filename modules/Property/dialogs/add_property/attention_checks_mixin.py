@@ -10,6 +10,7 @@ from .....languages.translation_keys import TranslationKeys
 from .....constants.layer_constants import IMPORT_PROPERTY_TAG
 from .....utils.MapTools.MapHelpers import MapHelpers, ActiveLayersHelper
 from .....ui.messages_helper import ModernMessageDialog
+from .....ui.window_state.input_lock import input_locked
 from .....constants.cadastral_fields import Katastriyksus
 from .....utils.date_helpers import DateHelpers
 from .....Logs.python_fail_logger import PythonFailLogger
@@ -168,7 +169,11 @@ class PropertyAttentionChecksMixin:
         self._start_backend_verify(run, source=source, import_context=import_context)
 
     def _collect_check_rows(self, table, date_helpers: DateHelpers) -> list[CheckRow]:
-        """One CheckRow per table row that has a tunnus, keeping the UI responsive."""
+        """One CheckRow per table row that has a tunnus; the window paints but takes no input meanwhile."""
+        with input_locked(self):
+            return self._collect_check_rows_now(table, date_helpers)
+
+    def _collect_check_rows_now(self, table, date_helpers: DateHelpers) -> list[CheckRow]:
         entries = []
         event_counter = 0
         for row_idx in range(PropertyTableManager.row_count(table)):

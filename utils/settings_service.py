@@ -103,13 +103,13 @@ class SettingsService:
     def geospatial_setup_mode(self, value=_UNSET, *, clear: bool = False, default: str = SETUP_MODE_MANUAL):
         return self.plugin_setting(GEOSPATIAL_SETUP_MODE, value=value, clear=clear, default=default)
 
-    def map_canvas_glass_action_bar_enabled(self, value=_UNSET, *, clear: bool = False, default: bool = True) -> bool:
+    def _bool_setting(self, key: str, value, *, clear: bool, default: bool) -> bool:
+        """Read, write or clear an on/off setting; a stored text or number counts as on or off too."""
         if clear:
-            self.clear_setting(MAP_CANVAS_GLASS_ACTION_BAR_ENABLED)
+            self.clear_setting(key)
             return bool(default)
-
         if value is _UNSET:
-            stored = self.get_setting(MAP_CANVAS_GLASS_ACTION_BAR_ENABLED, default)
+            stored = self.get_setting(key, default)
             if isinstance(stored, bool):
                 return stored
             if isinstance(stored, str):
@@ -117,29 +117,15 @@ class SettingsService:
             if isinstance(stored, (int, float)):
                 return bool(stored)
             return bool(stored) if stored is not None else bool(default)
-
         resolved = bool(value)
-        self.set_setting(MAP_CANVAS_GLASS_ACTION_BAR_ENABLED, resolved)
+        self.set_setting(key, resolved)
         return resolved
+
+    def map_canvas_glass_action_bar_enabled(self, value=_UNSET, *, clear: bool = False, default: bool = True) -> bool:
+        return self._bool_setting(MAP_CANVAS_GLASS_ACTION_BAR_ENABLED, value, clear=clear, default=default)
 
     def map_canvas_search_bar_enabled(self, value=_UNSET, *, clear: bool = False, default: bool = True) -> bool:
-        if clear:
-            self.clear_setting(MAP_CANVAS_SEARCH_BAR_ENABLED)
-            return bool(default)
-
-        if value is _UNSET:
-            stored = self.get_setting(MAP_CANVAS_SEARCH_BAR_ENABLED, default)
-            if isinstance(stored, bool):
-                return stored
-            if isinstance(stored, str):
-                return stored.strip().lower() in ("1", "true", "yes", "y", "on")
-            if isinstance(stored, (int, float)):
-                return bool(stored)
-            return bool(stored) if stored is not None else bool(default)
-
-        resolved = bool(value)
-        self.set_setting(MAP_CANVAS_SEARCH_BAR_ENABLED, resolved)
-        return resolved
+        return self._bool_setting(MAP_CANVAS_SEARCH_BAR_ENABLED, value, clear=clear, default=default)
 
     def map_canvas_panel_collapsed(self, value=_UNSET) -> bool:
         if value is _UNSET:

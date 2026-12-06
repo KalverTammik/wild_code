@@ -1,6 +1,7 @@
 """Parts the filter widgets share: loading state, the request token lookup and the picker's control and popup."""
 from __future__ import annotations
 
+from ...ui.theme_palette import MUTED, TEXT
 from dataclasses import dataclass
 
 from qgis.PyQt.QtCore import QEvent, Qt, pyqtSignal
@@ -376,7 +377,7 @@ class PickerPopupBase(QWidget):
                 "panel_bg": "#2e2f38",
                 "border": "#1f5d5c",
                 "text": "#c5c5d2",
-                "muted": "#9aa4b2",
+                "muted": MUTED[True],
                 "hover": "#3a3f4b",
                 "selected": "rgba(9,144,143,0.28)",
                 "selected_border": "rgb(9,144,143)",
@@ -386,8 +387,8 @@ class PickerPopupBase(QWidget):
                 "frame_bg": "#ffffff",
                 "panel_bg": "#f9fafb",
                 "border": "#2188ff",
-                "text": "#24292e",
-                "muted": "#6a737d",
+                "text": TEXT[False],
+                "muted": MUTED[False],
                 "hover": "#eaeef2",
                 "selected": "rgba(33,136,255,0.14)",
                 "selected_border": "#2188ff",

@@ -31,6 +31,7 @@ from ....utils.property.property_layer_bootstrap_service import (
     PropertyLayerBootstrapService,
 )
 from ....ui.messages_helper import ModernMessageDialog
+from ....ui.window_state.input_lock import input_locked
 from ....widgets.ProgressDialogModern import ProgressDialogModern
 
 
@@ -257,12 +258,14 @@ class SHPLayerLoader:
         """Copy the Shapefile into a memory layer behind a progress window; returns (layer, cancelled)."""
         progress_window = _ImportProgressWindow(self.parent, self.lang_manager)
         try:
-            memory_layer = self.engine.import_shapefile_to_memory_layer(
-                shp_layer=shp_layer,
-                layer_name=layer_name,
-                group_name=self.target_group,
-                on_progress=progress_window,
-            )
+            # The window behind takes no input meanwhile; the progress window's Cancel still works.
+            with input_locked(self.parent):
+                memory_layer = self.engine.import_shapefile_to_memory_layer(
+                    shp_layer=shp_layer,
+                    layer_name=layer_name,
+                    group_name=self.target_group,
+                    on_progress=progress_window,
+                )
         finally:
             progress_window.close()
         return memory_layer, progress_window.cancelled
@@ -290,7 +293,8 @@ class SHPLayerLoader:
 
         expression = county_filter_expression(counties) if counties else ""
         try:
-            layer = _run_on_worker(show_progress, copy_shapefile_off_thread, file_path, layer_name, state, expression)
+            with input_locked(self.parent):  # as above: only the progress window takes input
+                layer = _run_on_worker(show_progress, copy_shapefile_off_thread, file_path, layer_name, state, expression)
         finally:
             progress_window.close()
 

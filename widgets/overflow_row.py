@@ -2,6 +2,7 @@
 "+N" mark whose popup lists it. Used for the tags and the contacts of a record card."""
 from __future__ import annotations
 
+from ..ui.theme_palette import text_tones
 from typing import Optional
 
 from qgis.PyQt.QtCore import QSize, Qt, QTimer
@@ -175,8 +176,7 @@ class OverflowRow(QWidget):
     @staticmethod
     def row_style(dark: bool, radius: int) -> list[str]:
         """Rules for the mark and the popup; the subclass adds them to its stylesheet."""
-        text = "#d4d4de" if dark else "#24292e"
-        muted = "#9aa4b2" if dark else "#6a737d"
+        text, muted = text_tones(dark)
         line = "rgba(150,150,160,0.35)" if dark else "rgba(60,80,100,0.18)"
         soft = "rgba(150,150,160,0.12)" if dark else "rgba(60,80,100,0.06)"
         surface = "#252932" if dark else "#ffffff"
