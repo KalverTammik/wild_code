@@ -115,15 +115,15 @@ class DateBlock(QFrame):
         warning = {"overdue": _LATE, "soon": _SOON}.get(self.state(), "")
         radius = 0 if self._edge else 2
         top = f"border-top-right-radius: {self._radius}px;" if self._edge else ""
-        edge = "none" if self._edge else f"1px solid {warning or tones.base}"
+        edge = "none" if self._edge else f"1px solid {warning or tones.tile_edge}"
+        # Grey strips; only a deadline that asks for attention is coloured, and only its value.
         value_ink = ("#ff8a80" if warning == _LATE else "#ffc65c") if warning and tones.dark else \
-            warning or tones.accent
+            warning or tones.date_value_ink
         self.setStyleSheet(
             f"QFrame#RecordDate {{ background: {tones.ground.name()}; border: {edge}; border-radius: {radius}px;"
             f"{top} }}"
-            f"QLabel#RecordDateLabel {{ background: {warning or tones.number_fill};"
-            f"color: {'#ffffff' if warning else tones.number_ink}; border: none; {top}"
-            "font-size: 11px; font-weight: 700; padding: 1px 8px; }"
+            f"QLabel#RecordDateLabel {{ background: {tones.date_label_fill}; color: {tones.date_label_ink};"
+            f"border: none; {top} font-size: 11px; font-weight: 700; padding: 1px 8px; }}"
             f"QLabel#RecordDateValue {{ background: transparent; color: {value_ink}; border: none;"
             "font-size: 11px; font-weight: 700; padding: 1px 8px; }")
 

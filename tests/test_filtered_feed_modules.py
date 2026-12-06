@@ -298,7 +298,7 @@ class ModuleFeedAreaTest(ModuleCase):
                 self.assertIs(module.scroll_area.widget(), module.feed_content)
                 self.assertTrue(module.scroll_area.widgetResizable())
                 self.assertIs(module.feed_content.layout(), module.feed_layout)
-                self.assertEqual(module.feed_layout.spacing(), 6)
+                self.assertEqual(module.feed_layout.spacing(), 20)
                 margins = module.feed_layout.contentsMargins()
                 self.assertEqual((margins.left(), margins.top(), margins.right(), margins.bottom()), (0, 0, 0, 0))
 

@@ -1,12 +1,12 @@
-"""The number above, the status below, at the header's start. Where the module can change statuses the
-status line is a button that opens the list of statuses. A record without a number (a task) has the
-status alone, over the whole block."""
+"""The number and, beside it, the status as a pill in the status colour, at the header's start. Where the
+module can change statuses the pill is a button that opens the list of statuses. A record without a
+number (a task) has the pill alone."""
 from __future__ import annotations
 
 from typing import Optional
 
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import QFrame, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QBoxLayout, QFrame, QLabel, QPushButton, QSizePolicy, QWidget
 
 from ...languages.language_manager import LanguageManager
 from ...languages.translation_keys import TranslationKeys
@@ -19,25 +19,26 @@ class StatusBlock(QFrame):
     def __init__(self, item_data: dict, module_name: str, radius: int, parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.setObjectName("RecordStatusBlock")
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         self._radius = radius
         self._lang = LanguageManager()
         self._tones: Optional[Tones] = None
         self._narrow = False
+        self._in_row = True
         self._busy = False
         self._changes = StatusChangeController(self, item_data, module_name)
         self._changes.busy_changed.connect(self._set_busy)
 
-        column = QVBoxLayout(self)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(0)
+        self._row = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self._row.setContentsMargins(10, 0, 0, 0)
+        self._row.setSpacing(8)
         number = str(DataDisplayExtractors.extract_item_number(item_data) or "")
         self.has_number = bool(number)
         self.number_label = QLabel(number, self)
         self.number_label.setObjectName("RecordNumber")
         self.number_label.setTextFormat(Qt.TextFormat.PlainText)
         self.number_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        column.addWidget(self.number_label, 1)
+        self._row.addWidget(self.number_label)
         self.number_label.setVisible(self.has_number)
 
         self.editable = self._changes.can_edit_status()
@@ -55,9 +56,7 @@ class StatusBlock(QFrame):
             self.status_widget.setTextFormat(Qt.TextFormat.PlainText)
             self.status_widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status_widget.setObjectName("RecordStatus")
-        column.addWidget(self.status_widget, 0 if self.has_number else 1)
-        if not self.has_number:
-            self.status_widget.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        self._row.addWidget(self.status_widget)
         self.status_name = "-"
         self._read_status(item_data)
 
@@ -86,29 +85,30 @@ class StatusBlock(QFrame):
         self._changes.set_item_data(item_data)
         self._read_status(item_data)
 
-    def set_narrow(self, narrow: bool) -> None:
-        self._narrow = narrow
+    def set_form(self, *, narrow: bool, in_row: bool) -> None:
+        """`in_row`: the number and the status pill side by side, else the pill under the number."""
+        self._narrow, self._in_row = narrow, in_row
         if self._tones is not None:
             self.restyle(self._tones)
 
     def restyle(self, tones: Tones) -> None:
         self._tones = tones
-        pad = 4 if self._narrow else 8
-        number_size, status_size = (10, 9) if self._narrow else (11, 11)
-        corner = f"border-top-left-radius: {self._radius}px;"
-        below = tones.ground.name()
-        # Alone, the status wears the number's colours.
-        fill, ink = (below, tones.accent) if self.has_number else (tones.number_fill, tones.number_ink)
-        status = (f"background: {fill}; color: {ink}; border: none; border-radius: 0px;"
-                  f"{'' if self.has_number else corner}"
-                  f"padding: 1px {pad}px; font-size: {status_size}px; font-weight: 700;"
-                  "min-width: 0px; min-height: 0px; margin: 0px;")
-        focus = tones.pale if self.has_number else tones.base
+        pad = 7 if self._narrow else 9
+        number_size, status_size = (10, 10) if self._narrow else (11, 11)
+        self._row.setDirection(QBoxLayout.Direction.LeftToRight if self._in_row else QBoxLayout.Direction.TopToBottom)
+        self._row.setContentsMargins(6 if self._narrow else 8, 0, 6 if self._narrow else 8, 0)
+        self._row.setSpacing(8 if self._in_row else 2)
+        centre = Qt.AlignmentFlag.AlignCenter
+        self._row.setAlignment(self.number_label, centre)
+        self._row.setAlignment(self.status_widget, centre)
+        pill = (f"background: {tones.pill_fill}; color: {tones.pill_ink}; border: none; border-radius: 10px;"
+                f"padding: 2px {pad}px; font-size: {status_size}px; font-weight: 700;"
+                "min-width: 0px; min-height: 0px; margin: 0px;")
         self.setStyleSheet(
-            f"QFrame#RecordStatusBlock {{ background: {below}; border: none; {corner} }}"
-            f"QLabel#RecordNumber {{ background: {tones.number_fill}; color: {tones.number_ink}; border: none;"
-            f"{corner} padding: 1px {pad}px; font-size: {number_size}px; font-weight: 700; }}"
-            f"QLabel#RecordStatus {{ {status} }}"
-            f"QPushButton#RecordStatus {{ {status} outline: none; }}"
-            f"QPushButton#RecordStatus:focus {{ background: {focus}; border: none; }}"
+            "QFrame#RecordStatusBlock { background: transparent; border: none; }"
+            f"QLabel#RecordNumber {{ background: transparent; color: {tones.ink}; border: none;"
+            f"padding: 0px; font-size: {number_size}px; font-weight: 700; }}"
+            f"QLabel#RecordStatus {{ {pill} }}"
+            f"QPushButton#RecordStatus {{ {pill} outline: none; }}"
+            f"QPushButton#RecordStatus:focus {{ background: {tones.pale}; border: none; }}"
             f"QPushButton#RecordStatus:hover {{ background: {tones.base}; color: #ffffff; }}")

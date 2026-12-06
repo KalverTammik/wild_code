@@ -1,7 +1,7 @@
 # Listivaate kirjekaart
 
 Kõik moodulite listivaated ja Kinnistu mooduli seoste puu näitavad sama kaarti: `ModuleCardFactory.create_item_card`
-teeb `widgets/RecordCard/record_card.py` kaardi. Kujunduse valis kasutaja 29.11.2026.
+teeb `widgets/RecordCard/record_card.py` kaardi. Kujunduse valis kasutaja 29.11.2026; 6.12.2026 asendati see rahulikuma ilmega (vt allpool).
 
 ## Ülesehitus
 
@@ -10,8 +10,8 @@ teeb `widgets/RecordCard/record_card.py` kaardi. Kujunduse valis kasutaja 29.11.
 | Kaart: osad, paigutus, värvide jagamine | `record_card.py` |
 | Laiuse reeglid | `rules.py` |
 | Värvid staatuse ja teema järgi | `tones.py` |
-| Päise kuma ja joon | `header_band.py` |
-| Number ja staatus (klõps avab staatuste menüü) | `status_block.py` |
+| Päis: kaardi värv ja staatuse värvi joon all | `header_band.py` |
+| Number ja staatuse märk (klõps avab staatuste menüü) | `status_block.py` |
 | Tähtaeg või algus; hiirega teised kuupäevad | `date_block.py` |
 | Kaherealine nimi, initsiaalid, loendurid | `parts.py` |
 
@@ -32,7 +32,7 @@ Klassi määrab **kaardi** laius. Number, staatus ja nimi on näha alati.
 | Tunnused | grupid | grupid | grupid | arv |
 | Tüüp | all real | all real | nime vihjes | nime vihjes |
 | Nupud | ikoon ja sõna | ikoonid | ikoonid | üks menüünupp |
-| Numbriplokk | täis | täis | tihedam | tihedam |
+| Number ja staatus | kõrvuti | üksteise all | üksteise all, tihedam | üksteise all, tihedam |
 
 Laiemaks minnes peab piir ületatama 20 px võrra, et paigutus piiri peal ei vilguks.
 Uue osa lisamisel kontrolli, et kaardi `minimumSizeHint` mahub igas klassis klassi
@@ -61,3 +61,17 @@ laius. Mõõdud on failis `ui/toolbar_layouts.py`.
 Grupi päis (`ui/group_header.py`) on grupi värvis sakk joonel: staatusel staatuse värv,
 tähtaja grupil punane või kollane, vastutajal initsiaalid, prioriteedil lipp. Keritud
 grupi päis jääb loendi ülaossa.
+
+## Rahulik ilme (6.12.2026)
+
+Kasutaja leidis, et kaardil oli liiga palju kirkaid värve ja piirid olid raskesti loetavad. Nüüd on
+**ainult staatus tugev värv**; kõik muu on kaardi enda valge ja hall:
+
+- Päis on kaardi värvi; selle all 3 px joon staatuse värvis (`header_band.py`, `LINE_HEIGHT`).
+- Kaardi alumine serv on 3 px joon staatuse värvi 45% tugevusega: sealt algab järgmine kaart.
+- Number on lihtne tekst, staatus ümar märk (`Tones.pill_fill`); laias kaardis kõrvuti, kitsamas üksteise all.
+- Kuupäeva silt on neutraalne hall; punane või merevaigune on ainult ületähtaja väärtuse tekst.
+- Klient on neutraalne plaat (kaardi värv, hall äär); tunnuste grupinimed on üks hall.
+- Vari on neutraalne (ei kanna staatuse värvi); kaartide vahe loendis on 20 px.
+
+Värvid on `tones.py` failis (`pill_*`, `edge`, `date_*`, `tile_edge`); testid `tests/test_record_card.py`.

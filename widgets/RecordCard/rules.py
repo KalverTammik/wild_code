@@ -17,9 +17,10 @@ class CardRules(NamedTuple):
     actions: str  # "full", "icons", "menu"
     narrow_block: bool  # a tighter number-and-status block
     type_shown: bool  # the record's type beside the tags
+    status_row: bool = False  # the number and the status pill side by side, else the pill under the number
 
 
-WIDE = CardRules("L", 1, "name", "full", "head", "tiles", "show", "full", False, True)
+WIDE = CardRules("L", 1, "name", "full", "head", "tiles", "show", "full", False, True, True)
 MEDIUM = CardRules("M", 1, "under", "full", "head", "tiles", "show", "icons", False, True)
 NARROW = CardRules("S", 2, "under", "short", "foot", "avatars", "show", "icons", True, False)
 TIGHT = CardRules("XS", 2, "hidden", "under", "hidden", "count", "count", "menu", True, False)

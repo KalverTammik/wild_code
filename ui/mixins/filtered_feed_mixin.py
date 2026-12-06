@@ -91,7 +91,7 @@ class FilteredFeedMixin:
         self.feed_content.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
         self.feed_layout = QVBoxLayout(self.feed_content)
         self.feed_layout.setContentsMargins(0, 0, 0, 0)
-        self.feed_layout.setSpacing(6)
+        self.feed_layout.setSpacing(20)  # between the cards (the user's choice of 2026-12-06)
 
         self._empty_state = QLabel(self.lang_manager.translate(empty_state_key))
         self._empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)

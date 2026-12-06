@@ -70,8 +70,9 @@ class TonesTest(unittest.TestCase):
                 with self.subTest(theme=theme, color=color), \
                         patch.object(ThemeManager, "effective_theme", return_value=theme):
                     tones = tones_for(color)
-                    for ground in tones.glow[:2]:
-                        self.assertGreaterEqual(contrast(ground, QColor(tones.ink)), 4.5)
+                    self.assertGreaterEqual(contrast(tones.ground, QColor(tones.ink)), 4.5)
+                    self.assertGreaterEqual(contrast(QColor(tones.pill_fill), QColor(tones.pill_ink)), 4.5)
+                    self.assertGreaterEqual(contrast(QColor(tones.date_label_fill), QColor(tones.date_label_ink)), 4.5)
                     self.assertGreaterEqual(contrast(QColor(tones.base), QColor("#ffffff")), 4.5)
                     self.assertGreaterEqual(contrast(tones.ground, QColor(tones.accent)), 4.5)
 
@@ -170,12 +171,12 @@ class RecordCardTest(unittest.TestCase):
         self.assertTrue(card.date_block.label.isHidden())
         self.assertEqual(self.failures, [])
 
-    def test_a_record_without_a_number_has_the_status_over_the_whole_block(self) -> None:
+    def test_a_record_without_a_number_shows_the_status_pill_alone(self) -> None:
         card = self.card(record(number=None), module="works")
         block = card.status_block
         self.assertTrue(block.number_label.isHidden())
-        self.assertEqual(block.status_widget.height(), block.height())
-        self.assertIn(card.tones.number_fill, block.styleSheet())
+        self.assertFalse(block.status_widget.isHidden())
+        self.assertIn(card.tones.pill_fill, block.styleSheet())
 
     def test_a_record_without_an_id_is_refused(self) -> None:
         with self.assertRaises(ValueError):
@@ -232,11 +233,11 @@ class RecordCardTest(unittest.TestCase):
         visible = [action.text() for action in more.menu().actions() if action.isVisible()]
         self.assertNotIn(rows[0].text(), visible)
 
-    def test_the_client_wears_the_status_tone(self) -> None:
+    def test_the_client_is_a_neutral_tile_whatever_the_status(self) -> None:
         card = self.card()
         before = card.client.styleSheet()
         card.apply_status(record(status=CLOSED))
-        self.assertNotEqual(card.client.styleSheet(), before)
+        self.assertEqual(card.client.styleSheet(), before)
         self.assertEqual(card.client.styleSheet().count("QFrame#ContactTile"), 2)  # its own rule and the card's
 
     def test_the_buttons_stand_on_one_line_and_the_map_button_gives_no_count(self) -> None:

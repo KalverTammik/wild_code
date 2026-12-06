@@ -29,12 +29,15 @@ from .header_band import LINE_HEIGHT, HeaderBand
 from .parts import Chip, ContactInitials, TwoLineName, contact_lines
 from .rules import WIDE, CardRules, rules_for
 from .status_block import StatusBlock
-from .tones import Tones, mix, tones_for
+from .tones import Tones, tones_for
 
 RADIUS = 10
 MINIMUM_WIDTH = 300
 _NAME_GAP, _NARROW_NAME_GAP = 11, 7
-_GLOW_ALPHA, _GLOW_BLUR = 0.55, 10
+_SHADOW_BLUR, _SHADOW_OFFSET = 14, (1, 2)
+_SHADOW_ALPHA = {False: 60, True: 140}  # by theme
+_EDGE_HEIGHT = 3  # the card's lower edge, in a tone of the status colour
+_TAGS_MARK = "/* grey group names */"
 
 
 def _empty(layout: QLayout) -> None:
@@ -189,7 +192,7 @@ class RecordCard(QFrame):
                      self.tags_view, self.tag_count, self.extra_info.handle, self.actions):
             if part is not None:
                 part.hide()
-        self.status_block.set_narrow(rules.narrow_block)
+        self.status_block.set_form(narrow=rules.narrow_block, in_row=rules.status_row)
         self.date_block.set_mode(edge=rules.date != "under", short=rules.date != "full")
         self.actions.set_form(rules.actions)
         self._fill_header(rules)
@@ -206,7 +209,7 @@ class RecordCard(QFrame):
         self._under_row = QHBoxLayout()
         self._under_row.setSpacing(8)
         self._head.setSpacing(_NARROW_NAME_GAP if rules.narrow_block else _NAME_GAP)
-        _put(self._head, self.status_block)
+        _put(self._head, self.status_block, 0, center)
 
         _put(self._name_row, self.private_icon, 0, center)
         _put(self._name_row, self.priority, 0, center)
@@ -277,14 +280,12 @@ class RecordCard(QFrame):
         tones = self.tones = self._read_tones()
         self.setStyleSheet(ThemeManager.qss_text([QssPaths.MODULE_CARD]) + (
             f"\nQFrame#ModuleInfoCard {{ background: {tones.ground.name()}; border: none;"
-            f"border-radius: {RADIUS}px; margin: 0px; }}"
-            f"\nQFrame#ModuleInfoCard:hover {{ background: {tones.ground.name()}; border: none; }}"))
+            f"border-bottom: {_EDGE_HEIGHT}px solid {tones.edge}; border-radius: {RADIUS}px; margin: 0px; }}"
+            f"\nQFrame#ModuleInfoCard:hover {{ background: {tones.ground.name()}; }}"))
         effect = QGraphicsDropShadowEffect(self)
-        effect.setOffset(0, 0)
-        effect.setBlurRadius(_GLOW_BLUR)
-        color = QColor(tones.status)
-        color.setAlphaF(_GLOW_ALPHA)
-        effect.setColor(color)
+        effect.setOffset(*_SHADOW_OFFSET)
+        effect.setBlurRadius(_SHADOW_BLUR)
+        effect.setColor(QColor(0, 0, 0, _SHADOW_ALPHA[tones.dark]))
         self.setGraphicsEffect(effect)
 
         self.band.set_tones(tones)
@@ -296,6 +297,7 @@ class RecordCard(QFrame):
         self.name_line.updateGeometry()  # the name's font sets the room it asks for
         if self.client is not None:
             self._style_client(tones)
+        self._style_tags(tones)
         for chip in (self.contact_initials, self.contact_count, self.type_chip, self.tag_count):
             if chip is not None:
                 chip.restyle(tones)
@@ -303,15 +305,21 @@ class RecordCard(QFrame):
         self.extra_info.apply_tones(tones)
 
     def _style_client(self, tones: Tones) -> None:
-        """The client in the header wears the status tone."""
-        base = QColor(tones.base)
-        ground = mix(base, tones.ground, 0.22 if tones.dark else 0.14).name()
-        edge = mix(base, tones.ground, 0.65 if tones.dark else 0.5).name()
+        """The client in the header is a neutral tile: the card's own ground and a grey border."""
         ink, muted = ("#f2f5f8", "#b8c4d2") if tones.dark else ("#14181f", "#4b5563")
         self.client.setStyleSheet(self.client.style_text() + "".join((
-            f"\nQFrame#ContactTile {{ background: {ground}; border: 1px solid {edge}; }}",
+            f"\nQFrame#ContactTile {{ background: {tones.ground.name()}; border: 1px solid {tones.tile_edge}; }}",
             f"\nQLabel#ContactName {{ color: {ink}; }}",
             f"\nQLabel#ContactRole {{ color: {muted}; }}")))
+
+    def _style_tags(self, tones: Tones) -> None:
+        """The group names of the tags are one grey, so that the status stays the only strong colour."""
+        if self.tags_view is None:
+            return
+        grey = "#6b7683" if tones.dark else "#7b8794"
+        base = self.tags_view.styleSheet().split(_TAGS_MARK)[0]  # the earlier grey, when styled before
+        rules = "".join(f'\nQLabel#TagCapsuleName[tone="{tone}"] {{ background: {grey}; }}' for tone in "01234")
+        self.tags_view.setStyleSheet(f"{base}\n{_TAGS_MARK}{rules}")
 
     def resizeEvent(self, event) -> None:  # noqa: N802 - Qt override
         super().resizeEvent(event)
