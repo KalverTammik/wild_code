@@ -177,6 +177,21 @@ class EnsureCustomFieldsTest(_Case):
         layer.rollBack()
         self.assertEqual(len(layer.fields()), len(WorksLayerService.CUSTOM_FIELDS()))
 
+    def test_geospatial_works_view_gets_no_detailed_column(self) -> None:
+        # Geospatial's layer is a view: address/contact/media replace `detailed`, and a view cannot take new columns.
+        kinds = {"active": "boolean", "begin_date": "datetime", "end_date": "datetime", "added_date": "datetime",
+                 "update_date": "datetime", "ext_job_id": "long", "ext_job_type": "long", "ext_job_state": "long"}
+        names = [name for name, _kind in WorksLayerService.CUSTOM_FIELDS() if name != "detailed"]
+        uri = "Point?crs=EPSG:3301&field=" + "&field=".join(
+            f"{n}:{kinds.get(n, 'string')}" for n in names + ["address", "contact", "media"])
+        layer = QgsVectorLayer(uri, "Avariitood", "memory")
+        before = layer.fields().count()
+        with patch.object(QgsVectorLayer, "startEditing") as start:
+            self.assertEqual(WorksLayerService._prepare_required_fields(layer), (True, ""))
+        start.assert_not_called()
+        self.assertEqual(layer.fields().count(), before)
+        self.assertLess(layer.fields().indexOf("detailed"), 0)
+
     def test_failures_return_their_message(self) -> None:
         for service in ATTACHABLE:
             texts = MESSAGES[service]

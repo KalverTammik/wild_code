@@ -65,6 +65,8 @@ class WorksLayerService(ModuleLayerServiceBase):
     FIELD_EXT_JOB_STATE = "ext_job_state"
     FIELD_ACTIVE = "active"
     FIELD_DETAILED = "detailed"
+    # Geospatial's layer is a view that splits `detailed` of its table into these; the view cannot take new columns.
+    GEOSPATIAL_VIEW_FIELDS = ("address", "contact", "media")
     FIELD_BEGIN_DATE = "begin_date"
     FIELD_END_DATE = "end_date"
     FIELD_ADDED_BY = "added_by"
@@ -159,7 +161,12 @@ class WorksLayerService(ModuleLayerServiceBase):
             return False, cls._layer_text(TranslationKeys.LAYER_EDIT_INVALID_LAYER)
 
         existing = cls._field_map(layer)
-        missing_fields = [QgsField(name, field_type) for name, field_type in cls.CUSTOM_FIELDS() if name.lower() not in existing]
+        view_layer = all(name in existing for name in cls.GEOSPATIAL_VIEW_FIELDS)
+        missing_fields = [
+            QgsField(name, field_type)
+            for name, field_type in cls.CUSTOM_FIELDS()
+            if name.lower() not in existing and not (view_layer and name == cls.FIELD_DETAILED)
+        ]
         incompatible_fields = cls._incompatible_required_fields(layer)
 
         if incompatible_fields:
